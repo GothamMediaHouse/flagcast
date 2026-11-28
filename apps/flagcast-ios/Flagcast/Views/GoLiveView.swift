@@ -487,7 +487,7 @@ struct GoLiveView: View {
                 Spacer()
                 if let o = model.turnTo, !model.turning {
                     Button { Task { await model.turnPicture() } } label: {
-                        pill(o == .portrait ? "Switch to upright" : "Switch to sideways", systemImage: "rotate.right", bg: Self.gold, fg: .black)
+                        pill(o == .portrait ? "Switch to upright" : model.upright ? "Switch to sideways" : "Flip the picture", systemImage: "rotate.right", bg: Self.gold, fg: .black)
                     }
                     .accessibilityHint("The TVs show Coming up live for a few seconds while the picture turns")
                 }
