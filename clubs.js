@@ -148,7 +148,7 @@ export class FlagcastClubs extends DurableObject {
     for (const q of ['ALTER TABLE accounts ADD COLUMN google TEXT', 'ALTER TABLE clubs ADD COLUMN notes TEXT', 'ALTER TABLE events ADD COLUMN archived INTEGER DEFAULT 0', 'ALTER TABLE clubs ADD COLUMN course TEXT',
       'ALTER TABLE clubs ADD COLUMN logo TEXT', 'ALTER TABLE clubs ADD COLUMN accent TEXT', 'ALTER TABLE clubs ADD COLUMN powered INTEGER DEFAULT 0',
       'ALTER TABLE clubs ADD COLUMN deleted INTEGER', 'ALTER TABLE clubs ADD COLUMN was TEXT', 'ALTER TABLE events ADD COLUMN demo INTEGER DEFAULT 0',
-      'ALTER TABLE clubs ADD COLUMN card TEXT', 'ALTER TABLE events ADD COLUMN hiddenAt INTEGER']) { try { this.sql.exec(q); } catch {} }
+      'ALTER TABLE clubs ADD COLUMN card TEXT', 'ALTER TABLE events ADD COLUMN hiddenAt INTEGER', 'ALTER TABLE tvs ADD COLUMN showing TEXT']) { try { this.sql.exec(q); } catch {} }
     // the Flagcast course library (courselib.js): courses any club can pick in Find the course
     this.sql.exec('CREATE TABLE IF NOT EXISTS library (id TEXT PRIMARY KEY, name TEXT, city TEXT, state TEXT, data TEXT, club TEXT, updated INTEGER)');
     for (const c of SEED) if (!this.one('SELECT id FROM library WHERE id = ?', c.id)) this.libPut(c, '', 0);
@@ -883,7 +883,9 @@ export class FlagcastClubs extends DurableObject {
     const c = this.one('SELECT * FROM clubs WHERE id = ?', ev.club); if (!c) this.fail('This tournament has no club.', 404);
     return c;
   }
-  tvRow(t) { return { id: t.id, name: t.name, where: t.place || '', kind: t.kind || '', event: t.event || '', eventName: t.event ? this.one('SELECT name FROM events WHERE id = ?', t.event)?.name || '' : '', added: t.added, seen: t.seen || 0, on: Date.now() - (t.seen || 0) < 3 * 60000 }; }
+  tvRow(t) { return { id: t.id, name: t.name, where: t.place || '', kind: t.kind || '', event: t.event || '', eventName: t.event ? this.one('SELECT name FROM events WHERE id = ?', t.event)?.name || '' : '', added: t.added, seen: t.seen || 0, on: Date.now() - (t.seen || 0) < 3 * 60000,
+    // what it showed when it last checked in: a tournament's id, or '' (the club's welcome screen: no tournament today)
+    showing: t.showing || '', showingName: t.showing ? this.one('SELECT name FROM events WHERE id = ?', t.showing)?.name || '' : '' }; }
   async tvRoute(op, b, now) {
     const ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', KINDS = ['appletv', 'androidtv', 'firetv', 'roku', 'web'];
     if (op === 'hello') { // a TV that isn't connected: a new code (10 minutes), 30 an hour from one network
@@ -948,12 +950,13 @@ export class FlagcastClubs extends DurableObject {
       if (!t || !same(b.token, t.token)) return json({ error: 'This TV isn’t connected to a club.', unpaired: true }, 401);
       const club = this.one('SELECT * FROM clubs WHERE id = ?', t.club);
       if (!club) return json({ error: 'This TV isn’t connected to a club.', unpaired: true }, 401);
-      if (now - (t.seen || 0) > 60000) this.sql.exec('UPDATE tvs SET seen = ? WHERE id = ?', now, t.id);
       const today = /^\d{4}-\d{2}-\d{2}$/.test(b.today || '') ? b.today : new Date(now).toISOString().slice(0, 10);
       const list = await this.tvEvents(club.id, now);
       // a tournament the club picked for this TV; else today's (or one scored in the last three hours); else none
       const pinned = t.event && list.find((e) => e.id === t.event);
       const live = pinned || list.filter((e) => e.date === today || e.last > now - 3 * 3600000).sort((a, b2) => (b2.date === today) - (a.date === today) || b2.created - a.created)[0] || null;
+      // the Manager shows a TV as on from this (the Flagcast TV apps and TV browsers ask every 30 to 60 seconds)
+      if (now - (t.seen || 0) > 60000 || (live?.id || '') !== (t.showing || '')) this.sql.exec('UPDATE tvs SET seen = ?, showing = ? WHERE id = ?', now, live?.id || '', t.id);
       const next = live ? null : list.filter((e) => e.date > today).sort((a, b2) => a.date.localeCompare(b2.date))[0] || null;
       if (live && t.joined !== live.id) {
         try { await this.golf(live.id, 'tvjoin', { tv: { id: t.id, name: t.name, where: t.place || '' } }); this.sql.exec('UPDATE tvs SET joined = ? WHERE id = ?', live.id, t.id); }

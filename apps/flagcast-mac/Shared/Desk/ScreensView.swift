@@ -11,6 +11,7 @@ struct ReplayDraft { var hole = 0; var label = ""; var url = "" }
 /// announcement, par 3 cameras and replays, fundraising and how the TVs look (those save with Save).
 struct ScreensView: View {
     @Bindable var doc: DeskDoc
+    @State private var tvs = ClubTVs()
     @State private var flash = ""
     @State private var raised = ""
     @State private var replay = ReplayDraft()
@@ -26,9 +27,9 @@ struct ScreensView: View {
             PhotoSegments(options: Self.tabs, selection: Binding(get: { shownTab }, set: { tab = $0 }))
             Button("Open the board") { NSWorkspace.shared.open(doc.boardURL) }.buttonStyle(GlassButton())
         } title: {
-            HeroTitle(title: "Screens & sponsors", size: 52, sub: doc.ev.displays.isEmpty ? "No TVs yet" : "\(doc.tvsOn) of \(doc.ev.displays.count) TVs on", subBeside: true)
+            HeroTitle(title: "Screens & sponsors", size: 52, sub: doc.ev.displays.isEmpty ? "No TVs yet" : "\(doc.tvsOn(tvs)) of \(doc.ev.displays.count) TVs on", subBeside: true)
         } content: {
-            if shownTab == "tvs" { TVWall(doc: doc) }
+            if shownTab == "tvs" { TVWall(doc: doc, tvs: tvs) }
             else { CardForm { settings } }
         }
     }
@@ -179,7 +180,7 @@ struct SponsorRow: View {
 /// TV at the end), the picked TV on the right. A TV saves as it changes, so these need no Save.
 struct TVWall: View {
     @Bindable var doc: DeskDoc
-    @State private var tvs = ClubTVs()
+    var tvs: ClubTVs
     @State private var picked: String?
     @State private var adding = false
 
@@ -205,7 +206,7 @@ struct TVWall: View {
                         Text("TVS AT THE CLUB").font(.system(size: 11, weight: .bold)).tracking(0.6).foregroundStyle(FC.muted).padding(.leading, 4)
                         TVList(doc: doc, add: { adding = true }) { d in
                             Button { picked = d.id } label: {
-                                TVRow(display: d, online: doc.live?.online[d.id] ?? 0, force: doc.live?.live.force[d.id], choices: doc.pageChoices, selected: d.id == shown)
+                                TVRow(display: d, state: doc.tvState(d.id, tvs.tv(d.id)), force: doc.live?.live.force[d.id], choices: doc.pageChoices, selected: d.id == shown)
                             }
                             .buttonStyle(.plain)
                         }

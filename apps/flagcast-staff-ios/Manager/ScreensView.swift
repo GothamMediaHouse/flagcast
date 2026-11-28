@@ -37,7 +37,7 @@ private struct ScreensPage: View {
     }
     private var kicker: String {
         let n = doc.ev.displays.count
-        return n == 0 ? "No TVs yet" : "\(doc.tvsOn) of \(n) TV\(n == 1 ? "" : "s") on"
+        return n == 0 ? "No TVs yet" : "\(doc.tvsOn(tvs)) of \(n) TV\(n == 1 ? "" : "s") on"
     }
     private var forced: Bool { doc.live?.live.force.values.contains { $0.isOn } ?? false }
     private var phoneLive: [Int: String] { doc.live?.golive ?? [:] }
@@ -72,7 +72,7 @@ private struct ScreensPage: View {
     private var narrowBody: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                Text("\(kicker) · \(doc.ev.name)").font(.subheadline.weight(.semibold)).foregroundStyle(doc.tvsOn > 0 ? FC.ok : FC.muted)
+                Text("\(kicker) · \(doc.ev.name)").font(.subheadline.weight(.semibold)).foregroundStyle(doc.tvsOn(tvs) > 0 ? FC.ok : FC.muted)
                     .padding(.top, -6)
                 actions
                 VStack(alignment: .leading, spacing: 7) {
@@ -130,7 +130,7 @@ private struct ScreensPage: View {
         .buttonStyle(.plain)
     }
     private func row(_ d: Display, selected: Bool = false) -> some View {
-        TVRow(display: d, online: doc.live?.online[d.id] ?? 0, force: doc.live?.live.force[d.id], choices: doc.pageChoices, selected: selected)
+        TVRow(display: d, state: doc.tvState(d.id, tvs.tv(d.id)), force: doc.live?.live.force[d.id], choices: doc.pageChoices, selected: selected)
     }
     private func partRow(_ p: ScreensPart, last: Bool) -> some View {
         HStack(spacing: 12) {
@@ -163,7 +163,7 @@ private struct ScreensPage: View {
             HStack(alignment: .center, spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Screens").font(FC.display(34)).foregroundStyle(FC.ink)
-                    Text(kicker).font(.subheadline.weight(.semibold)).foregroundStyle(doc.tvsOn > 0 ? FC.ok : FC.muted)
+                    Text(kicker).font(.subheadline.weight(.semibold)).foregroundStyle(doc.tvsOn(tvs) > 0 ? FC.ok : FC.muted)
                 }
                 Spacer()
                 Button { openURL(doc.boardURL) } label: { Label("Open the Board", systemImage: "arrow.up.right.square") }.buttonStyle(PlainCardButton())

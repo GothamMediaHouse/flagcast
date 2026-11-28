@@ -41,6 +41,10 @@ assert.equal(now.event, null); assert.equal(now.next.name, 'Next one'); assert.e
 assert.equal(now.club.flagcast, true); // no club logo yet
 ok('no tournament today: the idle screen with the next one');
 
+let l = (await post('/golf/api/tv/list', { id: ev.id, key: ev.key })).tvs[0];
+assert.equal(l.on, true); assert.equal(l.showing, '');
+ok('the Manager sees it on, showing the club’s welcome screen');
+
 const g2 = await desk(ev, 'get'); await desk(ev, 'save', { setup: { ...g2, date: today } });
 await new Promise((r) => setTimeout(r, 61000)); // the club's tournament list is kept for a minute
 now = await post('/golf/api/tv/now', { token: got.token, today, feed: 1 });
@@ -62,6 +66,7 @@ ok('renaming it renames its screen');
 
 const list = await post('/golf/api/tv/list', { id: later.id, key: later.key });
 assert.equal(list.tvs[0].on, true); assert.equal(list.added, 1);
+assert.equal(list.tvs[0].showing, ev.id); assert.equal(list.tvs[0].showingName, 'TV Member-Guest'); // on, showing today's
 let sl = await (await fetch(`${BASE}/golf/api/${later.id}/state`)).json();
 assert.ok(sl.displays.find((x) => x.id === add.tv.id)?.tv);
 assert.equal((await post('/golf/api/tv/list', { id: later.id, key: later.key })).added, 0);

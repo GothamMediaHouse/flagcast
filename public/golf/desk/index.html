@@ -95,7 +95,8 @@ section[hidden] { display: none; }
 .tvpic.big small { display: block; font: 400 12px var(--f-body, inherit); color: #a9bdb0; margin-top: 4px; }
 .tvpic .tag { position: absolute; top: 10px; left: 10px; font: 800 10px var(--f-body, inherit); letter-spacing: .08em; padding: 2px 7px; border-radius: 8px; background: #2f8a57; color: #fff; }
 .tvpic.off .tag { background: rgba(0,0,0,.6); }
-.tvdot { width: 8px; height: 8px; border-radius: 50%; background: #2f8a57; flex: none; } .tvdot.off { background: var(--line); }
+.tvdot { width: 8px; height: 8px; border-radius: 50%; background: #2f8a57; flex: none; } .tvdot.off { background: var(--line); } .tvdot.else { background: #e8c547; }
+.tvpic.else { filter: brightness(.6); } .tvpic.else .tag { background: #e8c547; color: #1b2a20; }
 .tvaddrow { all: unset; cursor: pointer; display: block; padding: 14px; font-weight: 600; color: #1c4a37; }
 .tvpage h3 { margin: 0; font: 700 30px/1.1 var(--f-display, inherit); } .tvpage .sub { color: var(--muted); font-size: 13px; margin: 2px 0 12px; }
 .showtiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
@@ -1075,7 +1076,16 @@ const TV_PLACES = ['Clubhouse', 'Bar', 'Grill room', 'Pro shop', 'Tent', 'Patio'
 const tvPlaces = () => { const all = [...TV_PLACES]; for (const d of EV.displays || []) if (d.where && !all.some((p) => p.toLowerCase() === d.where.toLowerCase())) all.push(d.where); return all; };
 const SEND_PAGES = [['lb', 'Leaderboard'], ['p3', 'Par 3 camera'], ['contests', 'Contests'], ['sponsors', 'Sponsors'], ['fund', 'Fundraising'], ['schedule', 'Schedule'], ['skins', 'Skins']];
 let TVS = null, PICK = null, STAB = 'tvs';
-const tvOnline = (id) => (LIVE?.online?.[id] || 0) > 0;
+// 'here' (showing this tournament), 'else' (a club TV that's on, showing another tournament or the club's welcome
+// screen, because it checks in with the club every 30 to 60 seconds) or 'off'
+function tvState(id) {
+  if ((LIVE?.online?.[id] || 0) > 0) return 'here';
+  const c = (TVS || []).find((t) => t.id === id);
+  return !c?.on ? 'off' : c.showing === eventId() ? 'here' : 'else';
+}
+const tvOnline = (id) => tvState(id) !== 'off';
+const tvElse = (id) => { const c = (TVS || []).find((t) => t.id === id); return c?.showing ? c.showingName || 'another tournament' : ''; };
+const tvWord = (id) => { const s = tvState(id); return s === 'here' ? 'on' : s === 'off' ? 'off' : tvElse(id) ? `on, showing ${tvElse(id)}` : 'on, welcome screen'; };
 const tvForce = (id) => { const f = LIVE?.live?.force?.[id]; return f && (!f.until || f.until > Date.now()) ? f : null; };
 const tvURL = (id) => `${location.origin}/g/${eventId()}/board?screen=${id}`;
 function pageLabel(p) {
@@ -1088,7 +1098,8 @@ function pageLabel(p) {
 }
 function tvLine(d) {
   let what;
-  if (!tvOnline(d.id)) what = 'Off · set it up';
+  if (!tvOnline(d.id)) what = d.tv ? 'Off' : 'Off · set it up';
+  else if (tvState(d.id) === 'else') what = tvElse(d.id) ? `On · showing ${tvElse(d.id)}` : 'On · welcome screen';
   else { const f = tvForce(d.id); what = f ? pageLabel(f) + (f.until ? `, ${Math.max(1, Math.round((f.until - Date.now()) / 60000))} more min` : '') : picText(d); }
   return [d.where, what].filter(Boolean).join(' · ');
 }
@@ -1102,6 +1113,7 @@ $('stabs').addEventListener('click', (e) => { const b = e.target.closest('[data-
 setStab('tvs');
 $('allPage').innerHTML = SEND_PAGES.map(([k, l]) => `<option value="${k}">${l}</option>`).join('');
 function drawTVs() { if (!EV) return; drawTVList(); if (!$('tvpage').contains(document.activeElement)) drawTVPage(); }
+const tvCls = (id) => ({ here: '', off: ' off', else: ' else' })[tvState(id)];
 function drawTVList() {
   if (!EV) return;
   const ds = EV.displays || [], on = ds.filter((d) => tvOnline(d.id)).length;
@@ -1110,18 +1122,19 @@ function drawTVList() {
   for (const id of ['allNormal', 'allShow']) $(id).disabled = !ds.length;
   if (!ds.some((d) => d.id === PICK)) PICK = ds[0]?.id || null;
   $('tvlist').innerHTML = ds.map((d) => `<button class="tvrow" data-tvpick="${esc(d.id)}" aria-current="${d.id === PICK}">
-    <span class="tvpic${tvOnline(d.id) ? '' : ' off'}">${esc(picText(d))}</span><span class="tx"><b>${esc(d.name || 'TV')}</b><small>${esc(tvLine(d))}</small></span>
-    <span class="tvdot${tvOnline(d.id) ? '' : ' off'}" aria-label="${tvOnline(d.id) ? 'On' : 'Off'}"></span></button>`).join('')
+    <span class="tvpic${tvCls(d.id)}">${esc(picText(d))}</span><span class="tx"><b>${esc(d.name || 'TV')}</b><small>${esc(tvLine(d))}</small></span>
+    <span class="tvdot${tvCls(d.id)}" aria-label="${esc(tvWord(d.id))}"></span></button>`).join('')
     + '<button class="tvaddrow" id="tvAdd">+ Add a TV</button>';
 }
 function drawTVPage() {
   const d = (EV.displays || []).find((x) => x.id === PICK);
   if (!d) { $('tvpage').innerHTML = '<div style="text-align:center;padding:40px 10px"><h3 style="font:700 30px var(--f-display)">No TVs yet</h3><p class="help" style="margin:8px auto 14px">Add each TV at the club once. It shows this tournament, and every one after it.</p><button class="btn primary" id="tvAdd2">Add a TV</button></div>'; return; }
-  const club = (TVS || []).find((t) => t.id === d.id), on = tvOnline(d.id), f = tvForce(d.id), t = tileOf(d.playlist), p3 = EV.course.holes.filter((h) => h.par === 3);
+  const club = (TVS || []).find((t) => t.id === d.id), st = tvState(d.id), on = st === 'here', f = tvForce(d.id), t = tileOf(d.playlist), p3 = EV.course.holes.filter((h) => h.par === 3);
   const status = on ? (f ? `Showing ${pageLabel(f)}${f.until ? ` until ${new Date(f.until).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}, then back to normal` : ' until you switch back'}` : `Showing its normal: ${t?.t || 'your own mix'}`)
+    : st === 'else' ? `${tvElse(d.id) ? `It’s on, showing ${tvElse(d.id)}.` : 'It’s on, showing the club’s welcome screen, because this tournament isn’t today.'} Turn on Always show this tournament below to show this one instead.`
     : d.tv ? 'This TV is off. Turn it on and open Flagcast TV; it comes back by itself.' : 'This TV isn’t showing Flagcast yet. Open its link on the TV.';
-  $('tvpage').innerHTML = `<h3>${esc(d.name || 'TV')}</h3><div class="sub">${esc([d.where, club ? KINDS[club.kind] || 'TV' : d.tv ? '' : 'TV browser, with its link', on ? 'on' : 'off'].filter(Boolean).join(' · '))}</div>
-    <div class="tvpic big${on ? '' : ' off'}"><span class="tag">${on ? 'ON' : 'OFF'}</span><div>${esc(picText(d))}${!f && d.playlist.length > 1 ? `<small>${esc(d.playlist.map(pageLabel).join(', then '))}</small>` : ''}</div></div>
+  $('tvpage').innerHTML = `<h3>${esc(d.name || 'TV')}</h3><div class="sub">${esc([d.where, club ? KINDS[club.kind] || 'TV' : d.tv ? '' : 'TV browser, with its link', tvWord(d.id)].filter(Boolean).join(' · '))}</div>
+    <div class="tvpic big${tvCls(d.id)}"><span class="tag">${st === 'else' ? 'ON · NOT THIS TOURNAMENT' : on ? 'ON' : 'OFF'}</span><div>${esc(picText(d))}${!f && d.playlist.length > 1 ? `<small>${esc(d.playlist.map(pageLabel).join(', then '))}</small>` : ''}</div></div>
     <p class="help" style="margin:10px 0">${esc(status)}</p>
     <div class="row" style="margin-top:0">${f ? '<button class="btn" data-tvnormal="1">Back to normal</button>' : ''}
       <select data-tvsendpage aria-label="What to show" style="width:auto">${SEND_PAGES.map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select>

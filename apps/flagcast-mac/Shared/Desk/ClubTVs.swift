@@ -7,14 +7,17 @@ struct ClubTV: Decodable, Identifiable, Hashable {
     var id: String, name: String, `where`: String, kind: String, on: Bool
     /// the tournament it always shows ('' = the tournament of the day)
     var event: String = "", eventName: String = ""
+    /// what it showed when it last checked in: a tournament's id, or '' for the club's welcome screen
+    var showing: String = "", showingName: String = ""
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
         id = try c.decode(String.self, forKey: .id); name = (try? c.decode(String.self, forKey: .name)) ?? "TV"
         `where` = (try? c.decode(String.self, forKey: .where)) ?? ""; kind = (try? c.decode(String.self, forKey: .kind)) ?? ""
         on = (try? c.decode(Bool.self, forKey: .on)) ?? false
         event = (try? c.decode(String.self, forKey: .event)) ?? ""; eventName = (try? c.decode(String.self, forKey: .eventName)) ?? ""
+        showing = (try? c.decode(String.self, forKey: .showing)) ?? ""; showingName = (try? c.decode(String.self, forKey: .showingName)) ?? ""
     }
-    enum CodingKeys: String, CodingKey { case id, name, `where`, kind, on, event, eventName }
+    enum CodingKeys: String, CodingKey { case id, name, `where`, kind, on, event, eventName, showing, showingName }
     var kindName: String { ["appletv": "Apple TV", "androidtv": "Google TV", "firetv": "Fire TV", "roku": "Roku"][kind] ?? "TV browser" }
 }
 
@@ -88,7 +91,16 @@ extension DeskDoc {
         for d in ev.displays where !d.place.isEmpty && !seen.contains(where: { $0.caseInsensitiveCompare(d.place) == .orderedSame }) { seen.append(d.place) }
         return TV_PLACES + seen.filter { p in !TV_PLACES.contains { $0.caseInsensitiveCompare(p) == .orderedSame } }
     }
-    var tvsOn: Int { ev.displays.filter { (live?.online[$0.id] ?? 0) > 0 }.count }
+    /// TVs that are on (showing this tournament or not)
+    func tvsOn(_ tvs: ClubTVs) -> Int { ev.displays.filter { tvState($0.id, tvs.tv($0.id)).isOn }.count }
+    /// Is this TV on, and is it showing this tournament? A club TV checks in with the club every 30 to 60 seconds, so
+    /// it can be on while showing another tournament or the club's welcome screen (this one isn't today's).
+    func tvState(_ id: String, _ club: ClubTV?) -> TVState {
+        if (live?.online[id] ?? 0) > 0 { return .here }
+        guard let c = club, c.on else { return .off }
+        if c.showing == self.id { return .here } // it's switching over right now
+        return .elsewhere(c.showing.isEmpty ? "" : c.showingName.isEmpty ? "another tournament" : c.showingName)
+    }
     func tvURL(_ id: String) -> URL { URL(string: "\(boardURL.absoluteString)?screen=\(id)")! }
 }
 
@@ -142,6 +154,20 @@ struct TVShowTiles: View {
     }
 }
 
+enum TVState: Equatable {
+    case here, off
+    /// on, but showing another tournament (its name) or the club's welcome screen ("")
+    case elsewhere(String)
+    var isOn: Bool { self != .off }
+    var word: String {
+        switch self {
+        case .here: return "on"
+        case .off: return "off"
+        case .elsewhere(let n): return n.isEmpty ? "on, welcome screen" : "on, showing \(n)"
+        }
+    }
+}
+
 /// A picture of what the TV shows now (dimmed with OFF when the TV isn't on).
 struct TVPicture: View {
     var force: PageRef?
@@ -149,6 +175,8 @@ struct TVPicture: View {
     var choices: PageChoices
     var online: Bool
     var big = false
+    /// on, but showing something other than this tournament
+    var elsewhere = false
     var body: some View {
         ZStack {
             LinearGradient(colors: [FC.green2, FC.green], startPoint: .topLeading, endPoint: .bottomTrailing)
@@ -164,13 +192,14 @@ struct TVPicture: View {
                 }
             }
             .padding(big ? 14 : 4)
-            if !online { Color.black.opacity(0.45) }
+            if !online || elsewhere { Color.black.opacity(0.45) }
         }
         .overlay(alignment: .topLeading) {
-            Text(online ? "ON" : "OFF").font(.system(size: big ? 10 : 7, weight: .heavy)).tracking(1).foregroundStyle(.white)
+            Text(elsewhere ? (big ? "ON · NOT THIS TOURNAMENT" : "ON") : online ? "ON" : "OFF").font(.system(size: big ? 10 : 7, weight: .heavy)).tracking(1)
+                .foregroundStyle(elsewhere ? FC.onFlag : .white)
                 .padding(.horizontal, big ? 7 : 4).padding(.vertical, 2)
-                .background(online ? FC.ok : Color.black.opacity(0.6), in: Capsule()).padding(big ? 10 : 3)
-                .opacity(big || !online ? 1 : 0)
+                .background(elsewhere ? FC.flag : online ? FC.ok : Color.black.opacity(0.6), in: Capsule()).padding(big ? 10 : 3)
+                .opacity(big || !online || elsewhere ? 1 : 0)
         }
         .foregroundStyle(FC.onGreen)
         .clipShape(RoundedRectangle(cornerRadius: big ? 14 : 7))
@@ -184,13 +213,13 @@ struct TVPicture: View {
 /// One line in the TV list: a small picture, the name, where it is and what it shows, and a dot when it's on.
 struct TVRow: View {
     var display: Display
-    var online: Int
+    var state: TVState
     var force: PageRef?
     var choices: PageChoices
     var selected = false
     var body: some View {
         HStack(spacing: 11) {
-            TVPicture(force: force, playlist: display.playlist, choices: choices, online: online > 0).frame(width: 60, height: 38)
+            TVPicture(force: force, playlist: display.playlist, choices: choices, online: state.isOn, elsewhere: state != .here && state.isOn).frame(width: 60, height: 38)
             VStack(alignment: .leading, spacing: 1) {
                 Text(display.name.isEmpty ? "TV" : display.name).font(.system(size: 15, weight: .semibold)).foregroundStyle(FC.ink).lineLimit(1)
                 TimelineView(.periodic(from: .now, by: 30)) { _ in
@@ -198,7 +227,7 @@ struct TVRow: View {
                 }
             }
             Spacer(minLength: 4)
-            Circle().fill(online > 0 ? FC.ok : FC.line).frame(width: 8, height: 8).accessibilityLabel(online > 0 ? "On" : "Off")
+            Circle().fill(state == .here ? FC.ok : state.isOn ? FC.flag : FC.line).frame(width: 8, height: 8).accessibilityLabel(state.word)
         }
         .padding(.horizontal, 12).padding(.vertical, 8).frame(minHeight: 54)
         .background(selected ? FC.paper2 : .clear)
@@ -207,7 +236,8 @@ struct TVRow: View {
     }
     private var line: String {
         let what: String
-        if online == 0 { what = "Off · set it up" }
+        if state == .off { what = display.tv ? "Off" : "Off · set it up" }
+        else if case .elsewhere(let n) = state { what = n.isEmpty ? "On · welcome screen" : "On · showing \(n)" }
         else if let f = force, f.isOn {
             let m = f.until > 0 ? max(1, Int((f.until / 1000 - Date().timeIntervalSince1970) / 60 + 0.5)) : 0
             what = choices.label(f) + (m > 0 ? ", \(m) more min" : "")
@@ -512,7 +542,8 @@ struct TVDetail: View {
     @State private var pending: Task<Void, Never>?
 
     private var index: Int? { doc.ev.displays.firstIndex { $0.id == id } }
-    private var online: Int { doc.live?.online[id] ?? 0 }
+    private var state: TVState { doc.tvState(id, club) }
+    private var online: Int { state == .here ? 1 : 0 }
     private var force: PageRef? { doc.live?.live.force[id] }
     private var club: ClubTV? { tvs.tv(id) }
 
@@ -522,14 +553,13 @@ struct TVDetail: View {
             VStack(alignment: .leading, spacing: 16) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(d.name.isEmpty ? "TV" : d.name).font(FC.display(30)).foregroundStyle(FC.ink)
-                    Text([d.place, club?.kindName ?? (d.tv ? "" : "TV browser, with its link"), online > 0 ? "on" : "off"].filter { !$0.isEmpty }.joined(separator: " · "))
+                    Text([d.place, club?.kindName ?? (d.tv ? "" : "TV browser, with its link"), state.word].filter { !$0.isEmpty }.joined(separator: " · "))
                         .font(.system(size: 13)).foregroundStyle(FC.muted)
                 }
-                TVPicture(force: force, playlist: d.playlist, choices: doc.pageChoices, online: online > 0, big: true)
+                TVPicture(force: force, playlist: d.playlist, choices: doc.pageChoices, online: state.isOn, big: true, elsewhere: state != .here && state.isOn)
                     .frame(maxWidth: .infinity).frame(height: 170)
                 TimelineView(.periodic(from: .now, by: 15)) { _ in
-                    Text(online > 0 ? screenStatus(force, playlist: d.playlist, choices: doc.pageChoices)
-                                    : d.tv ? "This TV is off. Turn it on and open Flagcast TV; it comes back by itself." : "This TV isn’t showing Flagcast yet.")
+                    Text(statusLine(d))
                         .font(.system(size: 13)).foregroundStyle(FC.muted).fixedSize(horizontal: false, vertical: true)
                 }
                 HStack(spacing: 8) {
@@ -631,6 +661,16 @@ struct TVDetail: View {
             .overlay(alignment: .bottom) { if !last { Rectangle().fill(FC.line.opacity(0.6)).frame(height: 1).padding(.leading, 14) } }
     }
     private func name(_ d: Display) -> String { d.name.isEmpty ? "this TV" : d.name }
+    private func statusLine(_ d: Display) -> String {
+        switch state {
+        case .here: return screenStatus(force, playlist: d.playlist, choices: doc.pageChoices)
+        case .elsewhere(let n):
+            let now = n.isEmpty ? "It’s on, showing the club’s welcome screen, because this tournament isn’t today."
+                                : "It’s on, showing \(n)."
+            return now + " Turn on Always show this tournament below to show this one instead."
+        case .off: return d.tv ? "This TV is off. Turn it on and open Flagcast TV; it comes back by itself." : "This TV isn’t showing Flagcast yet."
+        }
+    }
     private func pinNote(_ c: ClubTV) -> String {
         c.event.isEmpty ? "Off: shows the tournament of the day" : c.event == doc.id ? "On: shows this tournament on every day" : "Shows \(c.eventName.isEmpty ? "another tournament" : c.eventName) now"
     }
