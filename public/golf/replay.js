@@ -25,10 +25,14 @@ export function attach(video, src, { live = true } = {}) {
   // a big screen (club TVs, a laptop) starts on the sharpest picture and only steps down if it truly can't keep up:
   // with a short live buffer hls.js never measures enough to step up from the small size it guesses at first
   const big = Math.max(screen.width, innerWidth) >= 1000;
-  const h = new Hls(live ? { liveSyncDurationCount: 1, liveMaxLatencyDurationCount: 4, maxLiveSyncPlaybackRate: 1.1, backBufferLength: 120,
+  // sync by seconds, not segments: Go live's 1 s keyframes make 1 s segments, and 1 segment behind live was too
+  // little to start playing on TVs (they sat on the play button)
+  const h = new Hls(live ? { liveSyncDuration: 3, liveMaxLatencyDuration: 9, maxLiveSyncPlaybackRate: 1.1, backBufferLength: 120,
     abrEwmaDefaultEstimate: big ? 8e6 : 2e6, abrBandWidthUpFactor: 0.9, capLevelToPlayerSize: !big } : {});
   if (live && big) h.on(Hls.Events.MANIFEST_PARSED, (_, d) => { const n = (d && d.levels || h.levels || []).length; if (n) h.startLevel = n - 1; });
   h.loadSource(src); h.attachMedia(video); video._hls = h;
+  // muted autoplay can still be skipped (TV web views): ask it to play once there's something to play
+  h.on(Hls.Events.MANIFEST_PARSED, () => { if (video.muted) video.play().catch(() => {}); });
   if (live) h.on(Hls.Events.ERROR, (_, d) => { if (d && d.fatal) again(); });
   return h;
 }

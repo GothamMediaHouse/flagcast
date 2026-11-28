@@ -72,6 +72,12 @@ header .pill { font-size: .9vw; padding: .2vw .7vw; }
 .p3 { display: grid; grid-template-columns: 1.7fr 1fr; gap: 2vw; height: 100%; }
 .cam { position: relative; background: #000; border-radius: .5vw; overflow: hidden; }
 .cam video, .cam iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; object-fit: cover; }
+.soon { position: absolute; inset: 0; z-index: 1; display: grid; place-content: center; justify-items: center; gap: 1.2vw; background: linear-gradient(180deg, #1d4a35, #123628); color: #fff; text-align: center; transition: opacity .6s; }
+.soon b { font: 800 6vw var(--f-display); text-transform: uppercase; letter-spacing: .02em; line-height: .9; }
+.soon small { font-family: var(--f-mono); font-size: 1.3vw; letter-spacing: .12em; color: rgba(255,255,255,.75); text-transform: uppercase; }
+.soon i { width: 1.6vw; height: 1.6vw; border-radius: 50%; background: #c8312b; animation: soonpulse 1.2s ease-in-out infinite; }
+@keyframes soonpulse { 50% { transform: scale(.6); opacity: .5; } }
+.cam.playing .soon { opacity: 0; pointer-events: none; }
 .cam .tag { position: absolute; left: 1vw; top: 1vw; z-index: 2; background: #c8312b; color: #fff; font-family: var(--f-mono); font-size: .9vw; letter-spacing: .1em; padding: .2vw .7vw; border-radius: .2vw; }
 .holeart { position: absolute; inset: 0; background: linear-gradient(180deg, #1d4a35, #123628); display: grid; place-items: center; }
 .holeart svg { width: 70%; height: 80%; }
@@ -343,9 +349,11 @@ function camHtml(url, n) {
 }
 // the tag on a camera: LIVE · HOLE 7, LIVE · CLUBHOUSE, LIVE FROM THE PRO · HOLE 9 (a pro's iPhone, Go live)
 const camTag = (n) => `${S.golive?.[n] ? 'LIVE FROM THE PRO' : 'LIVE'} · ${n ? `HOLE ${n}` : 'CLUBHOUSE'}`;
+// a see-through poster: without one Android TV (and the TV app's web view) shows a big grey play button until the picture comes
+const BLANK = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 function camInner(url, n) {
   if (!url) return `${holeArt()}<span class="tag">${n ? `HOLE ${n}` : 'CLUBHOUSE'}</span>`;
-  if (/\.m3u8(\?|$)/.test(url)) return `<video muted playsinline autoplay data-hls="${esc(url)}"></video><span class="tag">${camTag(n)}</span>`;
+  if (/\.m3u8(\?|$)/.test(url)) return `<video muted playsinline autoplay poster="${BLANK}" data-hls="${esc(url)}"></video><div class="soon"><i></i><b>Coming up live</b><small>${n ? `Hole ${n}` : 'Clubhouse'} · the picture starts in a few seconds</small></div><span class="tag">${camTag(n)}</span>`;
   return `<iframe src="${esc(url)}" allow="autoplay; fullscreen" title="${n ? `Hole ${n}` : 'Clubhouse'} camera"></iframe><span class="tag">${camTag(n)}</span>`;
 }
 // a camera full screen: what it is along the bottom (Hole 7 · Closest to the pin, Clubhouse) and a contest's leader
@@ -421,7 +429,9 @@ function draw(s) {
 
 function startVideo(root) {
   for (const v of root.querySelectorAll('video[data-hls]')) {
-    const src = v.dataset.hls;
+    const src = v.dataset.hls, box = v.closest('.cam');
+    // "Coming up live" covers the camera until real pictures play (a phone that just went live takes 10–30 s)
+    if (box) { v.addEventListener('playing', () => box.classList.add('playing')); v.addEventListener('emptied', () => box.classList.remove('playing')); }
     attach(v, src, { live: true });
   }
 }
@@ -523,7 +533,7 @@ function showTake(tk) {
   if (tk.kind === 'replay') {
     const r = (S.replays || []).find((x) => x.id === tk.replay); if (!r || (lockHole && lockHole !== r.hole)) return;
     const cs = spot('cam', r.hole)[0];
-    takeover(`<video muted playsinline autoplay></video><div class="rtag">REPLAY · ${r.hole ? `HOLE ${r.hole}` : 'CLUBHOUSE'}</div>${r.label ? `<div class="rlabel">${esc(r.label)}</div>` : ''}${cs ? `<span class="bug">CAM BY ${cs.logo ? `<img src="${esc(cs.logo)}" alt="${esc(cs.name)}">` : esc(cs.name).toUpperCase()}</span>` : ''}`, 'replay', (tk.secs || 30) * 1000);
+    takeover(`<video muted playsinline autoplay poster="${BLANK}"></video><div class="rtag">REPLAY · ${r.hole ? `HOLE ${r.hole}` : 'CLUBHOUSE'}</div>${r.label ? `<div class="rlabel">${esc(r.label)}</div>` : ''}${cs ? `<span class="bug">CAM BY ${cs.logo ? `<img src="${esc(cs.logo)}" alt="${esc(cs.name)}">` : esc(cs.name).toUpperCase()}</span>` : ''}`, 'replay', (tk.secs || 30) * 1000);
     $('take').dataset.from = 'live';
     if (cs) seen(cs.id);
     playReplay($('take').querySelector('video'), r, S.cams[r.hole], endTake).then((res) => { if (!res.ok) endTake(); });
