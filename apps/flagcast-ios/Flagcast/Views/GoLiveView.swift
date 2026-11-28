@@ -48,6 +48,10 @@ final class GoLiveModel {
     /// the phone is upright: the picture goes out upright too (tall, with black at the sides on the TVs), so suggest
     /// sideways. Which way is set when Go live starts and stays that way until Stop.
     private(set) var upright = false
+    /// live, and the phone is now held the other way: offer to turn the picture (a few seconds' gap on the TVs)
+    private(set) var turnTo: UIDeviceOrientation?
+    private(set) var turning = false
+    @ObservationIgnored private var liveURL: URL?
     private(set) var cameraReady = false
     private(set) var cameraDenied = false
     var dimmed = false
@@ -136,10 +140,18 @@ final class GoLiveModel {
         else if abs(y) > abs(x) + 0.3 { hold(y < 0 ? .portrait : .portraitUpsideDown) }
     }
     private func hold(_ o: UIDeviceOrientation) {
-        guard [.landscapeLeft, .landscapeRight, .portrait, .portraitUpsideDown].contains(o), o != held else { return }
-        // while sending, the picture's shape can't change: keep it until Stop (then it follows the phone again)
-        guard phase == .setup || phase == .ended else { return }
-        held = o
+        guard [.landscapeLeft, .landscapeRight, .portrait, .portraitUpsideDown].contains(o) else { return }
+        // while sending, the picture's shape only changes when they tap "Switch to …" (it has to reconnect)
+        if phase == .live || phase == .starting {
+            let tall = o == .portrait || o == .portraitUpsideDown
+            turnTo = tall ? (upright ? nil : .portrait) : (!upright && o == held ? nil : o)
+            return
+        }
+        guard o != held else { return }
+        apply(o)
+    }
+    private func apply(_ o: UIDeviceOrientation) {
+        held = o; turnTo = nil
         switch o {
         case .landscapeLeft: orientation = .landscapeRight; upright = false
         case .landscapeRight: orientation = .landscapeLeft; upright = false
@@ -192,6 +204,7 @@ final class GoLiveModel {
         guard !urls.isEmpty else { await stopOnServer(); phase = .setup; message = "Flagcast didn’t send a place to stream to. Try again."; return }
         for url in urls {
             if await connect(url) {
+                liveURL = url
                 phase = .live; startedAt = Date(); lastTouch = Date(); signal = .good
                 UIApplication.shared.isIdleTimerDisabled = true
                 await route()
@@ -256,11 +269,25 @@ final class GoLiveModel {
         } catch { message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription }
     }
 
+    /// live, phone held the other way: send the new shape. The stream reconnects, so the TVs show
+    /// "Coming up live" for a few seconds and then the turned picture.
+    func turnPicture() async {
+        guard phase == .live, !turning, let o = turnTo, let url = liveURL else { return }
+        turning = true; defer { turning = false }
+        message = "Turning the picture. The TVs show Coming up live for a few seconds (up to half a minute)."
+        if let s = session { await mixer.removeOutput(s.stream); try? await s.close() }
+        session = nil; connected = false
+        apply(o)
+        try? await Task.sleep(for: .seconds(1))
+        if await connect(url) { message = upright ? "Upright now. Sideways fills the TVs." : "Sideways now: it fills the TVs." }
+        else { message = "Couldn’t reconnect after turning. Tap Stop, then Go live again." }
+    }
+
     func stop() async {
         guard phase == .live || phase == .starting else { return }
         phase = .stopping
         if let s = session { await mixer.removeOutput(s.stream); try? await s.close() }
-        session = nil; connected = false
+        session = nil; connected = false; liveURL = nil; turnTo = nil
         await stopOnServer()
         UIApplication.shared.isIdleTimerDisabled = false
         touched()
@@ -458,6 +485,12 @@ struct GoLiveView: View {
                 pill("LIVE \(model.elapsed)", systemImage: "circle.fill", bg: Self.red, fg: .white)
                 if let h = model.hole { pill(h == 0 ? "Clubhouse" : "Hole \(h)", systemImage: nil, bg: .black.opacity(0.55), fg: .white) }
                 Spacer()
+                if let o = model.turnTo, !model.turning {
+                    Button { Task { await model.turnPicture() } } label: {
+                        pill(o == .portrait ? "Switch to upright" : "Switch to sideways", systemImage: "rotate.right", bg: Self.gold, fg: .black)
+                    }
+                    .accessibilityHint("The TVs show Coming up live for a few seconds while the picture turns")
+                }
             }
             .padding()
             if let m = model.message {

@@ -34,12 +34,19 @@ export function attach(video, src, { live = true } = {}) {
   // muted autoplay can still be skipped (TV web views): ask it to play once there's something to play
   h.on(Hls.Events.MANIFEST_PARSED, () => { if (video.muted) video.play().catch(() => {}); });
   if (live) h.on(Hls.Events.ERROR, (_, d) => { if (d && d.fatal) again(); });
+  // a camera that stopped and started again (Go live turning the picture) can leave the player stuck on the last
+  // frame without an error: no new picture for 15 s, start over
+  if (live) { let t = video.currentTime, n = 0; clearInterval(video._watch); video._watch = setInterval(() => {
+    if (!video.isConnected) return clearInterval(video._watch);
+    if (video.currentTime !== t || !t) { t = video.currentTime; n = 0; return; }
+    if (++n >= 3) { clearInterval(video._watch); video.dispatchEvent(new Event('emptied')); attach(video, src, { live }); }
+  }, 5000); }
   return h;
 }
 export function detach(video) {
   if (video._hls) { try { video._hls.destroy(); } catch {} video._hls = null; }
   clearTimeout(video._stop); video._stop = null;
-  clearTimeout(video._retry); video._retry = null; video.onerror = null;
+  clearTimeout(video._retry); video._retry = null; video.onerror = null; clearInterval(video._watch); video._watch = null;
 }
 
 const once = (el, ev, ms = 12000) => new Promise((res, rej) => {
