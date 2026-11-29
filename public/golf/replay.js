@@ -15,7 +15,9 @@ export function attach(video, src, { live = true } = {}) {
   // a live camera that isn't sending yet (a phone that just went live: Cloudflare takes 10–30 seconds to have the
   // first picture) answers 404, and the player gives up for good: keep trying every few seconds until it plays
   // an upright phone sends a tall picture: show all of it (black at the sides) instead of cropping it to fill
-  video.onloadedmetadata = () => { video.style.objectFit = video.videoHeight > video.videoWidth ? 'contain' : ''; };
+  // (and again when the picture turns while live: a phone switching upright/sideways)
+  const fit = () => { if (video.videoWidth) video.style.objectFit = video.videoHeight > video.videoWidth ? 'contain' : ''; };
+  video.onloadedmetadata = video.onresize = fit;
   const again = () => { clearTimeout(video._retry); video._retry = setTimeout(() => { if (video.isConnected) attach(video, src, { live }); }, 4000); };
   if (!isHls(src) || safari || !window.Hls || !Hls.isSupported()) {
     video.src = src;
@@ -38,6 +40,7 @@ export function attach(video, src, { live = true } = {}) {
   // frame without an error: no new picture for 15 s, start over
   if (live) { let t = video.currentTime, n = 0; clearInterval(video._watch); video._watch = setInterval(() => {
     if (!video.isConnected) return clearInterval(video._watch);
+    fit(); // some TV web views don't fire 'resize': check the shape here too
     if (video.currentTime !== t || !t) { t = video.currentTime; n = 0; return; }
     if (++n >= 3) { clearInterval(video._watch); video.dispatchEvent(new Event('emptied')); attach(video, src, { live }); }
   }, 5000); }

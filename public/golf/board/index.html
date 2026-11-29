@@ -190,6 +190,17 @@ const screenId = (q.get('screen') || '').toLowerCase();
 let S = null, curEl = null, slides = [], idx = -1, timer = null, lastPos = {}, moved = new Set(), seenAces = null, seenFlash = null, seenTake = null, recent = [], forced = '';
 const $ = (id) => document.getElementById(id);
 
+// a new Flagcast goes live while a club TV shows this board for hours (the TV app never reloads it): check every
+// 5 minutes and reload when the board or its camera player changed, between cameras where we can (at most 15 min later)
+const fresh = async () => (await Promise.all(['/golf/board/', '/golf/replay.js'].map((u) => fetch(u, { cache: 'no-store' }).then((r) => (r.ok ? r.text() : '')).catch(() => '')))).join('|');
+let shipped = '', waited = 0;
+fresh().then((t) => { shipped = t; });
+setInterval(async () => {
+  const t = await fresh(); if (!t || !shipped || t === shipped) return;
+  const busy = document.querySelector('.cam video[data-hls], #take:not([hidden]) video');
+  if (busy && (waited += 5) < 15) return;
+  location.reload();
+}, 300000);
 setInterval(() => { $('clock').textContent = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); }, 1000);
 
 const spot = (k, hole) => (S.sponsors || []).filter((x) => x.spot === k && (!hole || x.holes.includes(hole)));
