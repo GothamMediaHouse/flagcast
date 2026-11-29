@@ -45,13 +45,12 @@ final class GoLiveModel {
     private(set) var battery: Float = -1
     private(set) var charging = false
     private(set) var hot = false
-    /// the phone is upright: the picture goes out upright too (tall, with black at the sides on the TVs), so suggest
-    /// sideways. Which way is set when Go live starts and stays that way until Stop.
+    /// the phone is upright: the picture goes out upright inside the wide frame (black at the sides), so suggest sideways.
+    /// The picture sent is always 1280×720 (Cloudflare keeps a broadcast's first size, so it can't change shape while live):
+    /// turning the phone, even while live, just turns what's inside it.
     private(set) var upright = false
-    /// live, and the phone is now held the other way: offer to turn the picture (a few seconds' gap on the TVs)
-    private(set) var turnTo: UIDeviceOrientation?
-    private(set) var turning = false
-    @ObservationIgnored private var liveURL: URL?
+    /// while live: the way the phone has been held, and since when (it turns the picture once it's steady for a second)
+    @ObservationIgnored private var pending: (o: UIDeviceOrientation, since: Date)?
     private(set) var cameraReady = false
     private(set) var cameraDenied = false
     var dimmed = false
@@ -141,17 +140,18 @@ final class GoLiveModel {
     }
     private func hold(_ o: UIDeviceOrientation) {
         guard [.landscapeLeft, .landscapeRight, .portrait, .portraitUpsideDown].contains(o) else { return }
-        // while sending, the picture's shape only changes when they tap "Switch to …" (it has to reconnect)
+        let want: UIDeviceOrientation = o == .portraitUpsideDown ? .portrait : o
+        guard want != held else { pending = nil; return }
+        // while sending, wait until it's held steady for a second, so a wobble doesn't flip the picture back and forth
         if phase == .live || phase == .starting {
-            let tall = o == .portrait || o == .portraitUpsideDown
-            turnTo = tall ? (upright ? nil : .portrait) : (!upright && o == held ? nil : o)
-            return
+            if pending?.o != want { pending = (want, Date()); return }
+            guard let p = pending, Date().timeIntervalSince(p.since) >= 1 else { return }
         }
-        guard o != held else { return }
-        apply(o)
+        pending = nil
+        apply(want)
     }
     private func apply(_ o: UIDeviceOrientation) {
-        held = o; turnTo = nil
+        held = o
         switch o {
         case .landscapeLeft: orientation = .landscapeRight; upright = false
         case .landscapeRight: orientation = .landscapeLeft; upright = false
@@ -204,7 +204,6 @@ final class GoLiveModel {
         guard !urls.isEmpty else { await stopOnServer(); phase = .setup; message = "Flagcast didn’t send a place to stream to. Try again."; return }
         for url in urls {
             if await connect(url) {
-                liveURL = url
                 phase = .live; startedAt = Date(); lastTouch = Date(); signal = .good
                 UIApplication.shared.isIdleTimerDisabled = true
                 await route()
@@ -221,7 +220,8 @@ final class GoLiveModel {
         do {
             guard let s = try await StreamSessionBuilderFactory.shared.make(url).setMode(.publish).build() else { return false }
             var v = await s.stream.videoSettings
-            v.videoSize = orientation == .portrait ? CGSize(width: 720, height: 1280) : CGSize(width: 1280, height: 720)
+            v.videoSize = CGSize(width: 1280, height: 720)
+            v.scalingMode = .letterbox  // upright: the whole picture, black at the sides (not cropped)
             v.bitRate = 4_000_000  // sharp 720p on big TVs; drops on its own when the signal is weak
             v.profileLevel = kVTProfileLevel_H264_High_AutoLevel as String
             v.maxKeyFrameIntervalDuration = 1  // short segments: TVs can sit closer to live
@@ -269,25 +269,11 @@ final class GoLiveModel {
         } catch { message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription }
     }
 
-    /// live, phone held the other way: send the new shape. The stream reconnects, so the TVs show
-    /// "Coming up live" for a few seconds and then the turned picture.
-    func turnPicture() async {
-        guard phase == .live, !turning, let o = turnTo, let url = liveURL else { return }
-        turning = true; defer { turning = false }
-        message = "Turning the picture. The TVs show Coming up live for a few seconds (up to half a minute)."
-        if let s = session { await mixer.removeOutput(s.stream); try? await s.close() }
-        session = nil; connected = false
-        apply(o)
-        try? await Task.sleep(for: .seconds(1))
-        if await connect(url) { message = upright ? "Upright now. Sideways fills the TVs." : "Sideways now: it fills the TVs." }
-        else { message = "Couldn’t reconnect after turning. Tap Stop, then Go live again." }
-    }
-
     func stop() async {
         guard phase == .live || phase == .starting else { return }
         phase = .stopping
         if let s = session { await mixer.removeOutput(s.stream); try? await s.close() }
-        session = nil; connected = false; liveURL = nil; turnTo = nil
+        session = nil; connected = false; pending = nil
         await stopOnServer()
         UIApplication.shared.isIdleTimerDisabled = false
         touched()
@@ -485,12 +471,7 @@ struct GoLiveView: View {
                 pill("LIVE \(model.elapsed)", systemImage: "circle.fill", bg: Self.red, fg: .white)
                 if let h = model.hole { pill(h == 0 ? "Clubhouse" : "Hole \(h)", systemImage: nil, bg: .black.opacity(0.55), fg: .white) }
                 Spacer()
-                if let o = model.turnTo, !model.turning {
-                    Button { Task { await model.turnPicture() } } label: {
-                        pill(o == .portrait ? "Switch to upright" : model.upright ? "Switch to sideways" : "Flip the picture", systemImage: "rotate.right", bg: Self.gold, fg: .black)
-                    }
-                    .accessibilityHint("The TVs show Coming up live for a few seconds while the picture turns")
-                }
+                if model.upright { pill("Sideways fills the TVs", systemImage: "rotate.right", bg: Self.gold, fg: .black) }
             }
             .padding()
             if let m = model.message {
