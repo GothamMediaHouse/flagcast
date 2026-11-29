@@ -9,167 +9,221 @@
 <link rel="stylesheet" href="/fonts/fonts.css">
 <link rel="stylesheet" href="/golf/golf.css">
 <style>
-/* Made for a 16:9 screen (TV, LED wall, or a browser source in Screens/OBS). Everything is sized in vw so it scales. */
-:root { color-scheme: dark; --bg: #0a120e; --panel: #0d1a14; --row: #10201a; --rule: #1d3328; --txt: #eef3ec; --dim: #8fa596; --flag: #e8c547; --red: #ff6b5e; --green: #123628; }
-html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(--txt); }
-body { font-size: 1.1vw; cursor: none; }
-.frame { position: absolute; inset: 0; display: grid; grid-template-rows: 5.4vw 1fr 3.2vw; }
-header { display: flex; align-items: center; justify-content: space-between; gap: 2vw; padding: 0 2.4vw; background: var(--green); }
-header h1 { font-size: 2.6vw; font-weight: 800; letter-spacing: .03em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-header .right { display: flex; align-items: center; gap: 1.4vw; font-family: var(--f-mono); font-size: 1.1vw; color: #a9bdb0; white-space: nowrap; }
-header .pill { font-size: .9vw; padding: .2vw .7vw; }
+/* Made for a 16:9 screen (TV, LED wall, or a browser source in Screens/OBS), read from across a room. Everything is
+   sized in vw so it scales; the smallest text is about 1vw (19 px on a 1080p TV). The club owns the screen: its colour
+   (--club, darkened when it's too bright for white text) fills the top bar and tints the background, and its logo sits
+   top left. A demo, or a club with no logo or colour, gets Flagcast's green and logo. */
+:root { color-scheme: dark; --club: #1c4a37; --txt: #f4f6f2; --dim: rgba(244,246,242,.62); --flag: #e8c547; --red: #ff6b5e; --green: #123628; --ok: #4fd08a;
+  --rule: rgba(255,255,255,.09); --card: rgba(255,255,255,.065); --row: rgba(255,255,255,.045); --row2: rgba(255,255,255,.075); }
+html, body { height: 100%; overflow: hidden; color: var(--txt); background: #040706; }
+.plain body { background: #050605; }
+body { font-size: 1.1vw; cursor: none; background: radial-gradient(120% 90% at 85% 0%, color-mix(in srgb, var(--club) 55%, #06100c) 0%, color-mix(in srgb, var(--club) 22%, #050908) 55%, #040706 100%); }
+.frame { position: absolute; inset: 0; display: grid; grid-template-rows: 7vw 1fr 4.4vw; }
+/* the top bar: the club's logo, the tournament, the clock and LIVE */
+header { display: flex; align-items: center; gap: 1.5vw; padding: 0 2.4vw; min-width: 0; background: linear-gradient(180deg, var(--club), color-mix(in srgb, var(--club) 82%, #000)); box-shadow: 0 .2vw 0 color-mix(in srgb, var(--club) 70%, #fff 22%); position: relative; z-index: 2; }
+header .brandlogo { height: 4.6vw; width: auto; max-width: 15vw; object-fit: contain; flex: none; }
+header .brandlogo:not(.clublogo) { height: 2.6vw; }
+header .ev { display: flex; flex-direction: column; gap: .3vw; min-width: 0; }
+header h1 { font: 700 2.7vw/1 var(--f-display); letter-spacing: .02em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+header .evsub { font-size: 1.05vw; font-weight: 500; opacity: .78; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+header .right { margin-left: auto; display: flex; align-items: center; gap: 1.3vw; font: 600 1.5vw var(--f-display); letter-spacing: .04em; white-space: nowrap; flex: none; }
+header .right #rnd { opacity: .85; }
+header .pill { font: 800 1.1vw/1 var(--f-body); letter-spacing: .1em; padding: .45vw .7vw; border-radius: .3vw; display: inline-flex; align-items: center; gap: .45vw; }
+header .pill.live { background: var(--flag); color: #1a1a10; }
+header .pill.live::before { content: ""; width: .6vw; height: .6vw; border-radius: 50%; background: #c8312b; }
+header .pill.off { background: rgba(0,0,0,.4); color: #fff; }
 .stage { position: relative; overflow: hidden; }
-.camfull { position: absolute; inset: 0; }
-.camfull .cam { position: absolute; inset: 0; border-radius: 0; }
-.camfull .tag { font-size: 1.3vw; padding: .3vw 1vw; }
-.camlow { position: absolute; left: 0; right: 0; bottom: 0; z-index: 3; display: flex; align-items: stretch; }
-.camlow .a { background: var(--green, #123628); color: #fff; padding: 1vw 2vw; }
-.camlow .a h3 { font: 800 3vw var(--f-display); text-transform: uppercase; margin: 0; line-height: 1; }
-.camlow .a p { margin: .2vw 0 0; color: #a9bdb0; font-size: 1.2vw; }
-.camlow .b { background: var(--flag, #e8c547); color: #1a1a10; padding: 1vw 2vw; display: flex; flex-direction: column; justify-content: center; }
-.camlow .b small { font: 600 .9vw var(--f-mono); letter-spacing: .1em; }
-.camlow .b b { font-size: 1.9vw; }
-.slide { position: absolute; inset: 0; padding: 1.8vw 2.4vw; opacity: 0; transition: opacity .6s ease; }
+.slide { position: absolute; inset: 0; padding: 1.6vw 2.4vw 1.4vw; opacity: 0; transition: opacity .6s ease; display: flex; flex-direction: column; }
 .slide.on { opacity: 1; }
+.slide.bleed { padding: 0; }
 @media (prefers-reduced-motion: reduce) { .slide { transition: none; } }
-.slide h2 { font-size: 3.4vw; font-weight: 800; letter-spacing: .02em; }
-.slide .sub { font-family: var(--f-mono); font-size: 1vw; letter-spacing: .14em; text-transform: uppercase; color: var(--dim); margin-bottom: .5vw; }
-/* leaderboard */
-.lb { width: 100%; border-collapse: collapse; margin-top: 1.2vw; font-variant-numeric: tabular-nums; }
-.lb th { font-family: var(--f-mono); font-weight: 500; font-size: .95vw; letter-spacing: .12em; text-transform: uppercase; color: var(--dim); text-align: left; padding: .5vw 1vw; border-bottom: 2px solid var(--rule); }
-.lb td { padding: 0 1vw; height: 4.6vw; border-bottom: 1px solid var(--rule); font-size: 1.9vw; }
-.lb tr:nth-child(even) td { background: var(--row); }
-.lb .pos { font-family: var(--f-mono); color: var(--dim); width: 6vw; }
-.lb .name { font-weight: 700; font-size: 2vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 0; width: 100%; }
-.lb .name small { display: block; font-weight: 500; font-size: 1vw; color: var(--dim); margin-top: -.2vw; }
-.lb .num { text-align: right; font-family: var(--f-mono); font-weight: 600; width: 9vw; }
-.lb .num.rnd { width: 7vw; color: var(--dim); font-weight: 500; }
-.lb .tp { font-size: 2.3vw; }
-.lb .fl { text-align: center; width: 6vw; font-family: var(--f-mono); color: var(--dim); }
-.lb .moved td.name::after { content: "▲"; color: #59c98a; font-size: .9vw; margin-left: .6vw; vertical-align: .3vw; }
+/* a page's own title line: LEADERBOARD  FLIGHT A · NET            1 / 3 */
+.ttl { display: flex; align-items: baseline; gap: 1.4vw; flex: none; min-width: 0; }
+.ttl h2 { font: 800 4vw/.9 var(--f-display); text-transform: uppercase; letter-spacing: .01em; white-space: nowrap; }
+.ttl .k { font: 600 1.35vw var(--f-display); letter-spacing: .12em; text-transform: uppercase; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ttl .r { margin-left: auto; font: 600 1.35vw var(--f-display); letter-spacing: .1em; color: var(--dim); display: flex; align-items: center; gap: .8vw; white-space: nowrap; text-transform: uppercase; }
+.ttl .r img { height: 3vw; max-width: 14vw; object-fit: contain; }
+.ttl .r b { color: var(--txt); font: 700 1.5vw var(--f-body); text-transform: none; letter-spacing: 0; }
 .under { color: var(--red); }
-.page { position: absolute; right: 2.4vw; top: 2.3vw; font-family: var(--f-mono); font-size: 1vw; color: var(--dim); }
-/* match play: two columns of matches, the leader's colour in the middle; a white ring when it's over */
-.cupline { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 1.6vw; margin: .6vw 0 .2vw; }
-.cupline .sd { display: flex; align-items: baseline; gap: 1vw; font-family: var(--f-display); font-weight: 800; font-size: 2.2vw; text-transform: uppercase; }
+.card { border-radius: .9vw; background: var(--card); border: 1px solid var(--rule); padding: 1.1vw 1.4vw; min-width: 0; }
+.card > .h { font: 600 1.05vw var(--f-body); letter-spacing: .14em; text-transform: uppercase; color: var(--dim); margin-bottom: .5vw; display: flex; justify-content: space-between; gap: 1vw; }
+.mini { display: flex; justify-content: space-between; gap: 1vw; font-size: 1.4vw; padding: .4vw 0; border-top: 1px solid var(--rule); }
+.mini:first-of-type { border-top: 0; }
+.mini span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mini b { font: 700 1.7vw var(--f-display); white-space: nowrap; }
+/* leaderboard and individuals: rows that fill the height, the leader in the club's colour */
+.lbwrap { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr; gap: 2vw; margin-top: 1.2vw; }
+.lbwrap.withrail { grid-template-columns: 1fr 26vw; }
+.lb { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+.lbh, .lr { display: grid; align-items: center; column-gap: 1vw; }
+.lbh { font: 600 1vw var(--f-body); letter-spacing: .14em; text-transform: uppercase; color: var(--dim); padding: 0 1.2vw .5vw; }
+.lbh .n, .lr .c { text-align: right; justify-self: end; }
+.lr { flex: 1; min-height: 0; max-height: 5.4vw; padding: 0 1.2vw; border-radius: .6vw; margin-top: .3vw; background: var(--row); }
+.lr:nth-child(even) { background: var(--row2); }
+.lr .p { font: 700 2.3vw var(--f-display); color: var(--dim); }
+.lr .n { font: 700 1.95vw/1.05 var(--f-body); letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.lr .n small { display: block; font: 500 1vw var(--f-body); color: var(--dim); letter-spacing: 0; margin-top: .15vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lr .c { font: 600 2vw var(--f-display); color: rgba(244,246,242,.85); }
+.lr .c.dim { color: var(--dim); font-weight: 500; }
+.lr .tp { justify-self: end; font: 800 2.6vw/1 var(--f-display); min-width: 6vw; text-align: center; padding: .3vw .5vw; border-radius: .5vw; }
+.lr.lead { background: linear-gradient(90deg, color-mix(in srgb, var(--club) 78%, #fff 10%), color-mix(in srgb, var(--club) 35%, transparent)); box-shadow: inset .45vw 0 0 var(--flag); }
+.lr.lead .p { color: var(--flag); }
+.lr.lead .tp.under { background: var(--red); color: #fff; }
+.lr .up { color: var(--ok); font-size: .95vw; margin-left: .5vw; vertical-align: .25vw; }
+.rail { display: flex; flex-direction: column; gap: 1vw; min-height: 0; overflow: hidden; }
+.fstats { display: flex; justify-content: space-between; text-align: center; }
+.fstats b { display: block; font: 800 3.4vw/1 var(--f-display); }
+.fstats span { font-size: .95vw; letter-spacing: .1em; text-transform: uppercase; color: var(--dim); }
+.rail .ctl { flex: 1; min-height: 0; overflow: hidden; }
+.rail .ctl .who { font: 800 2.4vw/1.05 var(--f-display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rail .ctl .d { font: 800 2.2vw var(--f-display); color: var(--flag); }
+/* match play: the cup score as the headline, then wide match bars that fill the screen */
+.cupline { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 2vw; margin-top: .4vw; padding: .9vw 2vw; border-radius: 1vw; background: var(--card); flex: none; }
+.cupline .sd { display: flex; align-items: center; gap: 1.4vw; font: 800 3vw var(--f-display); text-transform: uppercase; min-width: 0; }
 .cupline .sd.l { justify-content: flex-end; }
-.cupline .sd em { font-style: normal; font-size: 3.6vw; line-height: 1; color: var(--txt); }
-.cupbar { height: .8vw; width: 26vw; border-radius: .4vw; position: relative; background: var(--cb); }
-.cupbar::after { content: ""; position: absolute; left: 50%; top: -.35vw; bottom: -.35vw; width: .15vw; background: #fff; }
-.cupnote { text-align: center; font-family: var(--f-mono); font-size: .95vw; color: var(--dim); }
-.mgrid { display: grid; grid-template-columns: 1fr 1fr; gap: .6vw 1vw; margin-top: 1vw; }
-.mt { display: grid; grid-template-columns: 1fr 9vw 1fr; align-items: center; background: var(--row); border-radius: .4vw; overflow: hidden; height: 3.9vw; font-size: 1.5vw; }
-.mt .a, .mt .z { padding: 0 1vw; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cupline .sd em { font-style: normal; font-size: 6vw; line-height: .85; }
+.cupbar { height: 1.1vw; width: 28vw; border-radius: .55vw; position: relative; background: var(--cb); }
+.cupbar::after { content: ""; position: absolute; left: 50%; top: -.5vw; bottom: -.5vw; width: .2vw; background: #fff; }
+.cupnote { text-align: center; font-size: 1.15vw; color: var(--dim); margin-top: .6vw; }
+.mgrid { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: minmax(0, 6vw); align-content: start; gap: .7vw 1.6vw; margin-top: 1.1vw; }
+.mt { display: grid; grid-template-columns: 1fr 9vw 1fr; align-items: center; border-radius: .7vw; overflow: hidden; background: var(--row2); font-size: 1.7vw; min-height: 0; }
+.mt .a, .mt .z { padding: 0 1.2vw; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mt .z { text-align: right; }
-.mt .lo { color: var(--dim); font-weight: 500; }
-.mt .s { height: 100%; display: grid; place-content: center; text-align: center; font-family: var(--f-display); font-weight: 800; font-size: 1.9vw; line-height: 1; background: #24352c; }
-.mt .s small { display: block; font-family: var(--f-mono); font-weight: 500; font-size: .75vw; opacity: .85; margin-top: .2vw; }
-.mt.done .s { box-shadow: inset 0 0 0 .22vw #fff; }
+.mt .lo { color: var(--dim); font-weight: 600; }
+.mt .s { height: 100%; display: grid; place-content: center; text-align: center; font: 800 2.5vw/1 var(--f-display); background: rgba(255,255,255,.12); }
+.mt .s small { display: block; font: 600 .9vw var(--f-body); letter-spacing: .08em; text-transform: uppercase; opacity: .85; margin-top: .2vw; }
+.mt.done .s { box-shadow: inset 0 0 0 .25vw #fff; }
 .mt .s.ld { background: var(--flag); color: #12160f; }
-.mt .s.A { background: #c94a43; color: #fff; } .mt .s.B { background: #3b72d1; color: #fff; }
-.lb .gr { color: var(--dim); }
-/* par 3 */
-.p3 { display: grid; grid-template-columns: 1.7fr 1fr; gap: 2vw; height: 100%; }
-.cam { position: relative; background: #000; border-radius: .5vw; overflow: hidden; }
+.mt .s.A { background: #c8312b; color: #fff; } .mt .s.B { background: #2f62c4; color: #fff; }
+/* cameras: the picture fills the screen; a lower third in the club's colour; the contest floats over it */
+.cam { position: relative; background: #000; overflow: hidden; }
+.camfull, .p3 { position: absolute; inset: 0; }
+.camfull .cam, .p3 .cam { position: absolute; inset: 0; }
 .cam video, .cam iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; object-fit: cover; }
-.soon { position: absolute; inset: 0; z-index: 1; display: grid; place-content: center; justify-items: center; gap: 1.2vw; background: linear-gradient(180deg, #1d4a35, #123628); color: #fff; text-align: center; transition: opacity .6s; }
-.soon b { font: 800 6vw var(--f-display); text-transform: uppercase; letter-spacing: .02em; line-height: .9; }
-.soon small { font-family: var(--f-mono); font-size: 1.3vw; letter-spacing: .12em; color: rgba(255,255,255,.75); text-transform: uppercase; }
+.cam::after { content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none; background: linear-gradient(180deg, rgba(0,0,0,.35), transparent 22%, transparent 55%, rgba(0,0,0,.55)); }
+.soon { position: absolute; inset: 0; z-index: 2; display: grid; place-content: center; justify-items: center; gap: 1.2vw; background: radial-gradient(circle at 50% 45%, color-mix(in srgb, var(--club) 80%, #fff 6%), color-mix(in srgb, var(--club) 40%, #000) 80%); color: #fff; text-align: center; transition: opacity .6s; }
+.soon b { font: 800 6vw/.9 var(--f-display); text-transform: uppercase; letter-spacing: .02em; }
+.soon small { font-size: 1.4vw; letter-spacing: .1em; color: rgba(255,255,255,.8); text-transform: uppercase; font-weight: 600; }
 .soon i { width: 1.6vw; height: 1.6vw; border-radius: 50%; background: #c8312b; animation: soonpulse 1.2s ease-in-out infinite; }
 @keyframes soonpulse { 50% { transform: scale(.6); opacity: .5; } }
 .cam.playing .soon { opacity: 0; pointer-events: none; }
-.cam .tag { position: absolute; left: 1vw; top: 1vw; z-index: 2; background: #c8312b; color: #fff; font-family: var(--f-mono); font-size: .9vw; letter-spacing: .1em; padding: .2vw .7vw; border-radius: .2vw; }
-.holeart { position: absolute; inset: 0; background: linear-gradient(180deg, #1d4a35, #123628); display: grid; place-items: center; }
-.holeart svg { width: 70%; height: 80%; }
-.p3info { display: flex; flex-direction: column; gap: 1.4vw; min-width: 0; }
-.bignum { font-family: var(--f-display); font-weight: 800; font-size: 9vw; line-height: .85; }
-.facts { font-family: var(--f-mono); font-size: 1.3vw; color: var(--dim); }
-.facts b { color: var(--txt); }
-.box { background: var(--panel); border: 1px solid var(--rule); border-radius: .5vw; padding: 1.2vw 1.4vw; }
-.box h3 { font-size: 1.5vw; letter-spacing: .05em; color: var(--flag); margin-bottom: .6vw; }
-.rows div { display: flex; justify-content: space-between; gap: 1vw; font-size: 1.5vw; padding: .35vw 0; border-bottom: 1px solid var(--rule); }
-.rows div:last-child { border-bottom: 0; }
-.rows span:last-child { font-family: var(--f-mono); white-space: nowrap; }
-.stats { display: grid; grid-template-columns: repeat(4, 1fr); text-align: center; }
-.stats b { display: block; font-family: var(--f-display); font-size: 3vw; line-height: 1; }
-.stats span { font-family: var(--f-mono); font-size: .85vw; letter-spacing: .1em; text-transform: uppercase; color: var(--dim); }
-.presented { font-size: 1.3vw; color: var(--dim); }
-.presented b { color: var(--txt); }
-/* contests, sponsors, fund */
-.prize { margin-top: .6vw; color: var(--flag); font-size: 1.1vw; font-weight: 600; }
-.ctfoot { margin-top: 1.4vw; opacity: .7; font-size: 1.1vw; }
-.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(28vw, 1fr)); gap: 1.6vw; margin-top: 1.6vw; }
-.sponsors { display: grid; grid-template-columns: repeat(auto-fit, minmax(20vw, 1fr)); gap: 1.4vw; margin-top: 2vw; }
-.sp { background: var(--panel); border: 1px solid var(--rule); border-radius: .5vw; height: 11vw; display: grid; place-items: center; text-align: center; padding: 1vw; }
-.sp img { max-width: 80%; max-height: 7vw; }
-.sp b { font-family: var(--f-display); font-size: 2.4vw; text-transform: uppercase; letter-spacing: .03em; }
-.sp small { display: block; font-size: 1vw; color: var(--dim); margin-top: .3vw; }
-.fund { display: grid; place-items: center; height: 100%; text-align: center; }
-.fund .amt { font-family: var(--f-display); font-weight: 800; font-size: 12vw; line-height: .9; color: var(--flag); }
-.fund .bar { width: 70vw; height: 2.2vw; background: var(--rule); border-radius: 1.1vw; overflow: hidden; margin: 2vw auto 1vw; }
-.fund .bar i { display: block; height: 100%; background: var(--red); }
-.fund p { font-size: 1.6vw; color: var(--dim); }
-.skins { display: grid; grid-template-columns: repeat(6, 1fr); gap: 1vw; margin-top: 1.6vw; }
-.skins div { background: var(--panel); border: 1px solid var(--rule); border-radius: .4vw; padding: .8vw; min-height: 7vw; }
-.skins b { font-family: var(--f-display); font-size: 1.8vw; }
-.skins p { margin: .2vw 0 0; font-size: 1.05vw; color: var(--dim); }
-.skins .won { border-color: var(--flag); }
-.skins .won p { color: var(--txt); }
-/* ticker and takeovers */
-footer { display: flex; align-items: center; gap: 1.2vw; background: #07100c; border-top: 1px solid var(--rule); padding: 0 2.4vw; overflow: hidden; white-space: nowrap; font-size: 1.25vw; color: #c8d6cc; }
-footer .tag { background: #c8312b; color: #fff; font-family: var(--f-mono); font-size: .85vw; letter-spacing: .1em; padding: .2vw .6vw; border-radius: .2vw; }
-footer .run { overflow: hidden; flex: 1; }
-.phone { display: grid; grid-template-columns: auto 1fr; gap: 4vw; align-items: center; height: 100%; padding: 0 6vw; }
-.phone .qrbox { background: #fff; padding: 1.2vw; border-radius: 1vw; width: 30vw; height: 30vw; }
+.cam .tag { position: absolute; left: 2.4vw; top: 1.6vw; z-index: 3; background: #c8312b; color: #fff; font: 800 1.1vw var(--f-body); letter-spacing: .12em; padding: .45vw .8vw; border-radius: .3vw; }
+.cam .bug { position: absolute; left: 2.4vw; top: 4.4vw; z-index: 3; display: flex; align-items: center; gap: .6vw; background: rgba(0,0,0,.6); color: #fff; font: 600 1vw var(--f-body); letter-spacing: .1em; padding: .4vw .8vw; border-radius: .3vw; }
+.cam .bug img { height: 2vw; max-width: 9vw; object-fit: contain; }
+.holeart { position: absolute; inset: 0; background: radial-gradient(circle at 40% 40%, color-mix(in srgb, var(--club) 70%, #2d6a48), color-mix(in srgb, var(--club) 40%, #000) 85%); display: grid; place-items: center; }
+.holeart svg { width: 55%; height: 75%; }
+.camlow { position: absolute; left: 2.4vw; bottom: 2.4vw; z-index: 3; display: flex; align-items: stretch; box-shadow: 0 1vw 3vw rgba(0,0,0,.45); max-width: 62vw; }
+.camlow .a { background: var(--club); padding: 1.1vw 2vw; border-left: .6vw solid var(--flag); min-width: 0; }
+.camlow .a h3 { font: 800 4.4vw/.9 var(--f-display); text-transform: uppercase; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.camlow .a p { margin: .35vw 0 0; font-size: 1.35vw; opacity: .88; white-space: nowrap; }
+.camlow .b { background: #fff; color: #14201a; padding: 1vw 1.8vw; display: flex; flex-direction: column; justify-content: center; min-width: 0; }
+.camlow .b small { font: 700 1vw var(--f-body); letter-spacing: .14em; opacity: .6; text-transform: uppercase; }
+.camlow .b b { font: 800 2.4vw/1.05 var(--f-display); text-transform: uppercase; white-space: nowrap; }
+.camlow .b img { max-height: 3.4vw; max-width: 16vw; object-fit: contain; margin-top: .3vw; }
+.p3info { position: absolute; right: 2.4vw; top: 1.6vw; bottom: 2.4vw; width: 26vw; z-index: 3; display: flex; flex-direction: column; justify-content: flex-start; gap: 1vw; }
+.p3info .card { background: rgba(6,12,10,.74); border-color: rgba(255,255,255,.14); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+.p3info .ld { font: 800 2.8vw/1 var(--f-display); margin: .3vw 0 .1vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.p3info .ld em { font-style: normal; color: var(--flag); margin-left: .6vw; }
+.p3info .sb { font-size: 1.1vw; color: var(--dim); margin-bottom: .4vw; }
+.p3info .fstats b { font-size: 2.8vw; }
+/* contests: a card each, the leader's name and distance big */
+.cts { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(var(--n, 3), 1fr); gap: 1.6vw; margin-top: 1.4vw; }
+.ct { border-radius: 1vw; background: var(--card); border: 1px solid var(--rule); display: flex; flex-direction: column; overflow: hidden; min-width: 0; }
+.ct .band { background: linear-gradient(135deg, color-mix(in srgb, var(--club) 85%, #fff 12%), var(--club)); padding: 1vw 1.4vw; display: flex; justify-content: space-between; align-items: baseline; gap: 1vw; border-bottom: .3vw solid var(--flag); }
+.ct .band b { font: 800 2.2vw/1 var(--f-display); text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ct .band span { font-size: 1.15vw; font-weight: 600; opacity: .85; white-space: nowrap; }
+.ct .in { padding: 1.1vw 1.4vw; flex: 1; display: flex; flex-direction: column; min-height: 0; }
+.ct .k { font: 600 1vw var(--f-body); letter-spacing: .14em; color: var(--dim); text-transform: uppercase; }
+.ct .who { font: 800 3vw/1.05 var(--f-display); margin-top: .3vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ct .d { font: 800 4.2vw/1 var(--f-display); color: var(--flag); }
+.ct .none { font: 700 2.2vw var(--f-display); color: var(--dim); margin-top: .4vw; }
+.ct .rest { margin-top: 1.4vw; }
+.ct .prize { font-size: 1.1vw; color: var(--dim); margin-top: .5vw; }
+.ctfoot { margin-top: 1vw; color: var(--dim); font-size: 1.2vw; flex: none; }
+/* skins: the holes as a scorecard, the carry and most skins beside them */
+.skw { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 25vw; gap: 2vw; margin-top: 1.4vw; }
+.skins { display: grid; grid-template-columns: repeat(9, 1fr); grid-auto-rows: 1fr; gap: .8vw; min-height: 0; }
+.skins div { border-radius: .7vw; background: var(--row); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .4vw; position: relative; text-align: center; padding: .4vw; min-width: 0; }
+.skins b { font: 800 2.6vw/1 var(--f-display); color: var(--dim); }
+.skins p { margin: 0; font-size: 1vw; color: var(--dim); line-height: 1.2; overflow-wrap: anywhere; }
+.skins .won { background: color-mix(in srgb, var(--club) 72%, #fff 10%); box-shadow: inset 0 -.4vw 0 var(--flag); }
+.skins .won b, .skins .won p { color: var(--txt); }
+.skins .won p { font-weight: 700; }
+.skins .tied b { color: var(--txt); opacity: .85; }
+.skins .tied::after { content: "↷"; position: absolute; right: .5vw; top: .2vw; font-size: 1.3vw; color: var(--flag); }
+.skins .open { background: transparent; border: 1px dashed rgba(255,255,255,.16); }
+.skw .rail .big { font: 800 7vw/.9 var(--f-display); color: var(--flag); }
+/* sponsors: a wall of white tiles so real logos look their best, the title sponsor across the top */
+.spwall { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(var(--c, 4), 1fr); grid-auto-rows: minmax(0, 1fr); gap: 1.3vw; margin-top: 1.4vw; }
+.sp { background: #fff; color: #1b1b1b; border-radius: 1vw; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 1vw 1vw 2.4vw; position: relative; min-width: 0; min-height: 0; }
+.sp img { max-width: 80%; max-height: 70%; object-fit: contain; min-height: 0; }
+.sp b { font: 800 2.6vw/1 var(--f-display); text-transform: uppercase; letter-spacing: .02em; overflow-wrap: anywhere; }
+.sp small { position: absolute; bottom: .8vw; left: 0; right: 0; font: 600 .95vw var(--f-body); letter-spacing: .14em; text-transform: uppercase; color: #777; }
+.sp.t { grid-column: 1 / -1; }
+.sp.t b { font-size: 5vw; }
+.spone { flex: 1; display: grid; place-items: center; text-align: center; }
+.spone .tile { background: #fff; border-radius: 1.4vw; padding: 3vw 5vw; display: grid; place-items: center; }
+.spone img { max-width: 50vw; max-height: 20vw; object-fit: contain; }
+.spone b { display: block; font: 800 7vw/.9 var(--f-display); text-transform: uppercase; color: #1b1b1b; }
+.spone .k { font: 600 1.4vw var(--f-display); letter-spacing: .14em; text-transform: uppercase; color: var(--dim); margin-bottom: 1.6vw; }
+.spone p { font-size: 2.2vw; margin: 1.6vw 0 0; }
+/* fundraising and the day's schedule */
+.fund { flex: 1; display: grid; place-items: center; text-align: center; }
+.fund .k { font: 600 1.6vw var(--f-display); letter-spacing: .14em; text-transform: uppercase; color: var(--dim); }
+.fund .amt { font: 800 13vw/.9 var(--f-display); color: var(--flag); }
+.fund .bar { width: 70vw; height: 2.2vw; background: rgba(255,255,255,.1); border-radius: 1.1vw; overflow: hidden; margin: 2vw auto 1.2vw; }
+.fund .bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--flag), #f2d97a); }
+.fund p { font-size: 1.9vw; margin: 0; }
+.sched { flex: 1; min-height: 0; margin-top: 1.4vw; display: grid; grid-auto-rows: minmax(0, 6vw); align-content: start; gap: .8vw; }
+.sched div { display: grid; grid-template-columns: 14vw 1fr; gap: 2vw; align-items: center; background: var(--row2); border-radius: .8vw; padding: 0 2vw; font-size: 2.4vw; font-weight: 700; min-height: 0; }
+.sched div.now { background: color-mix(in srgb, var(--club) 78%, #fff 10%); box-shadow: inset .45vw 0 0 var(--flag); }
+.sched time { font: 800 2.6vw var(--f-display); color: var(--flag); }
+/* live scores on your phone */
+.phone { flex: 1; display: grid; grid-template-columns: auto 1fr; gap: 4vw; align-items: center; padding: 0 4vw; }
+.phone .qrbox { background: #fff; padding: 1.2vw; border-radius: 1.2vw; width: 30vw; height: 30vw; }
 .phone .qrbox svg { width: 100%; height: 100%; display: block; }
-.phone h2 { font-size: 6vw; line-height: .95; margin: .6vw 0 1.4vw; }
-.phone p { font-size: 1.9vw; color: var(--dim); max-width: 46vw; line-height: 1.35; margin: 0 0 2vw; }
-.phone .purl { font-family: var(--f-mono); font-size: 2.2vw; color: var(--flag); letter-spacing: .04em; }
-footer .brandlogo { height: 3vw; width: auto; max-width: 16vw; object-fit: contain; flex: none; }
-.has-club footer { border-top: .25vw solid var(--club, var(--rule)); }
-footer .powered { font-family: var(--f-mono); font-size: .75vw; letter-spacing: .08em; color: var(--dim); flex: none; }
+.phone .k { font: 600 1.5vw var(--f-display); letter-spacing: .14em; text-transform: uppercase; color: var(--dim); }
+.phone h2 { font: 800 6vw/.92 var(--f-display); text-transform: uppercase; margin: .6vw 0 1.4vw; }
+.phone p { font-size: 2vw; color: var(--dim); max-width: 46vw; line-height: 1.35; margin: 0 0 2vw; }
+.phone .purl { font: 700 2.4vw var(--f-display); color: var(--flag); letter-spacing: .04em; }
+.empty { flex: 1; display: grid; place-items: center; height: 100%; text-align: center; color: var(--dim); font-size: 2vw; }
+/* the bottom bar: who presents it, the ticker, what's next, where we are in the loop */
+footer { display: flex; align-items: center; gap: 1.4vw; padding: 0 2.4vw; background: rgba(0,0,0,.45); border-top: 1px solid var(--rule); overflow: hidden; white-space: nowrap; min-width: 0; }
+footer .pres { display: flex; align-items: center; gap: 1vw; flex: none; font: 600 .95vw var(--f-body); letter-spacing: .14em; text-transform: uppercase; color: var(--dim); }
+footer .pres .tile { height: 2.8vw; padding: 0 1vw; border-radius: .4vw; background: #fff; color: #222; display: flex; align-items: center; font: 800 1.4vw var(--f-display); letter-spacing: .03em; text-transform: uppercase; }
+footer .pres .tile img { height: 2.2vw; max-width: 12vw; object-fit: contain; }
+footer .tag { flex: none; font: 800 1vw var(--f-body); letter-spacing: .1em; color: var(--flag); }
+footer .run { overflow: hidden; flex: 1; font-size: 1.35vw; min-width: 0; }
 footer .run span { display: inline-block; padding-left: 100%; animation: tick 40s linear infinite; }
 @keyframes tick { to { transform: translateX(-100%); } }
-.take { position: absolute; inset: 0; z-index: 10; display: grid; place-items: center; text-align: center; background: radial-gradient(circle at 50% 45%, #1d4a35, #07100c 75%); }
-.take .k { font-family: var(--f-mono); font-size: 1.4vw; letter-spacing: .3em; color: var(--flag); }
-.take h2 { font-size: 13vw; font-weight: 800; line-height: .85; margin: 1vw 0; color: var(--flag); }
-.take p { font-size: 3vw; font-weight: 700; margin: 0; }
-.take small { display: block; font-size: 1.6vw; color: var(--dim); margin-top: 1vw; }
+footer .next { flex: none; font-size: 1.1vw; color: var(--dim); }
+footer .dots { flex: none; display: flex; gap: .45vw; align-items: center; }
+footer .dots i { width: .6vw; height: .6vw; border-radius: .3vw; background: rgba(255,255,255,.25); transition: width .4s, background .4s; }
+footer .dots i.on { width: 2vw; background: #fff; }
+footer .powered { font: 600 .8vw var(--f-body); letter-spacing: .1em; color: var(--dim); flex: none; }
+/* take-overs: hole in one, announcements, replays */
+.take { position: absolute; inset: 0; z-index: 10; display: grid; place-items: center; text-align: center; background: radial-gradient(circle at 50% 45%, color-mix(in srgb, var(--club) 85%, #fff 8%), color-mix(in srgb, var(--club) 25%, #040706) 75%); }
+.take .k { font: 700 1.6vw var(--f-display); letter-spacing: .3em; color: var(--flag); }
+.take h2 { font: 800 13vw/.85 var(--f-display); text-transform: uppercase; margin: 1vw 0; color: var(--flag); }
+.take p { font-size: 3vw; font-weight: 800; margin: 0; }
+.take small { display: block; font-size: 1.7vw; color: var(--dim); margin-top: 1vw; }
 .take.replay { background: #000; place-items: stretch; }
 .take.replay video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
-.take.replay .rtag { position: absolute; left: 2.4vw; top: 2.4vw; background: var(--flag); color: var(--on-flag); font: 700 1.5vw var(--f-mono); letter-spacing: .2em; padding: .4vw 1vw; border-radius: .3vw; }
-.take.replay .rlabel { position: absolute; left: 2.4vw; bottom: 2.4vw; right: 2.4vw; text-align: left; font: 800 3.4vw var(--f-display); text-transform: uppercase; color: #fff; text-shadow: 0 .2vw 1vw rgba(0,0,0,.8); }
-.take.replay .bug { position: absolute; right: 2.4vw; top: 2.4vw; }
-.take.msg h2 { font-size: 6vw; color: var(--txt); text-transform: none; }
-.empty { display: grid; place-items: center; height: 100%; text-align: center; color: var(--dim); font-size: 1.8vw; }
-/* sponsor spots */
-header .tsp { font-family: var(--f-mono); font-size: 1vw; color: #a9bdb0; letter-spacing: .06em; white-space: nowrap; display: flex; align-items: center; gap: .6vw; }
-header .tsp img { height: 2.6vw; width: auto; max-width: 12vw; object-fit: contain; }
-header .tsp b { color: var(--txt); font-weight: 600; }
-.lbsp { position: absolute; right: 2.4vw; top: 1.8vw; display: flex; align-items: center; gap: .8vw; font-family: var(--f-mono); font-size: .95vw; color: var(--dim); letter-spacing: .08em; text-transform: uppercase; }
-.lbsp img { height: 3vw; max-width: 14vw; object-fit: contain; }
-.lbsp b { color: var(--txt); font-family: var(--f-body); text-transform: none; letter-spacing: 0; font-size: 1.2vw; }
-.cam .bug { position: absolute; right: 1vw; top: 1vw; z-index: 2; display: flex; align-items: center; gap: .5vw; background: rgba(7,16,12,.72); color: var(--flag); font-family: var(--f-mono); font-size: .8vw; letter-spacing: .08em; padding: .3vw .6vw; border-radius: .3vw; }
-.cam .bug img { height: 1.8vw; max-width: 8vw; object-fit: contain; }
-.spone { display: grid; place-items: center; height: 100%; text-align: center; }
-.spone .sub { margin-bottom: 1.4vw; }
-.spone img { max-width: 50vw; max-height: 22vw; object-fit: contain; }
-.spone b { display: block; font-family: var(--f-display); font-weight: 800; font-size: 7vw; text-transform: uppercase; line-height: .9; }
-.spone p { font-size: 2vw; color: var(--dim); margin: 1.4vw 0 0; }
-.tier { font-family: var(--f-mono); font-size: .95vw; letter-spacing: .14em; text-transform: uppercase; color: var(--flag); margin: 1.6vw 0 -.8vw; }
-.sched { margin-top: 2vw; display: grid; gap: .8vw; max-width: 70vw; }
-.sched div { display: grid; grid-template-columns: 14vw 1fr; gap: 2vw; align-items: baseline; background: var(--panel); border: 1px solid var(--rule); border-radius: .5vw; padding: 1.2vw 1.6vw; font-size: 2.2vw; font-weight: 600; }
-.sched time { font-family: var(--f-mono); color: var(--flag); font-size: 1.8vw; }
-.take .tsponsor { margin-top: 2vw; font-family: var(--f-mono); font-size: 1.2vw; letter-spacing: .14em; color: var(--dim); text-transform: uppercase; display: grid; justify-items: center; gap: .8vw; }
-.take .tsponsor img { max-height: 6vw; max-width: 24vw; object-fit: contain; }
-.take .tsponsor b { font-family: var(--f-body); font-size: 2vw; color: var(--txt); text-transform: none; letter-spacing: 0; }
+.take.replay .rtag { position: absolute; left: 2.4vw; top: 2.4vw; background: var(--flag); color: #1a1a10; font: 800 1.5vw var(--f-body); letter-spacing: .2em; padding: .45vw 1vw; border-radius: .3vw; }
+.take.replay .rlabel { position: absolute; left: 2.4vw; bottom: 2.4vw; right: 2.4vw; text-align: left; font: 800 3.6vw var(--f-display); text-transform: uppercase; color: #fff; text-shadow: 0 .2vw 1vw rgba(0,0,0,.8); }
+.take.replay .bug { position: absolute; right: 2.4vw; top: 2.4vw; display: flex; align-items: center; gap: .6vw; background: rgba(0,0,0,.6); color: #fff; font: 600 1vw var(--f-body); letter-spacing: .1em; padding: .4vw .8vw; border-radius: .3vw; }
+.take.replay .bug img { height: 2vw; max-width: 9vw; object-fit: contain; }
+.take.msg h2 { font-size: 6.5vw; color: var(--txt); text-transform: none; line-height: 1; max-width: 86vw; }
+.take .tsponsor { margin-top: 2vw; font: 600 1.2vw var(--f-body); letter-spacing: .14em; color: var(--dim); text-transform: uppercase; display: grid; justify-items: center; gap: .8vw; }
+.take .tsponsor img { max-height: 6vw; max-width: 24vw; object-fit: contain; background: #fff; padding: .8vw 1.2vw; border-radius: .6vw; }
+.take .tsponsor b { font: 800 2.4vw var(--f-display); color: var(--txt); text-transform: uppercase; letter-spacing: .02em; }
 </style>
 </head>
 <body>
 <div class="frame">
-  <header><h1 id="title">Leaderboard</h1><div class="tsp" id="tsp" hidden></div><div class="right"><span id="clock"></span><span class="pill live pulse" id="livepill">LIVE</span></div></header>
+  <header><img class="brandlogo" data-brand src="/golf/brand/wide-on-dark.svg" alt="Flagcast"><div class="ev"><h1 id="title">Leaderboard</h1><div class="evsub" id="evsub"></div></div><div class="right"><span id="rnd"></span><span id="clock"></span><span class="pill live" id="livepill">LIVE</span></div></header>
   <div class="stage" id="stage"><div class="empty">Loading the tournament…</div></div>
-  <footer><span class="tag" id="tickTag">UPDATE</span><div class="run"><span id="ticker"></span></div><span class="powered" data-powered hidden>POWERED BY FLAGCAST</span><img class="brandlogo" data-brand src="/golf/brand/wide-on-dark.svg" alt="Flagcast"></footer>
+  <footer><div class="pres" id="tsp" hidden></div><span class="tag" id="tickTag"></span><div class="run"><span id="ticker"></span></div><span class="next" id="next"></span><div class="dots" id="dots"></div><span class="powered" data-powered hidden>POWERED BY FLAGCAST</span></footer>
 </div>
 <div class="take" id="take" hidden></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/hls.js/1.5.13/hls.min.js"></script>
@@ -206,6 +260,14 @@ setInterval(() => { $('clock').textContent = new Date().toLocaleTimeString([], {
 const spot = (k, hole) => (S.sponsors || []).filter((x) => x.spot === k && (!hole || x.holes.includes(hole)));
 const spName = (x, cls = '') => x.logo ? `<img src="${esc(x.logo)}" alt="${esc(x.name)}"${cls}>` : `<b>${esc(x.name)}</b>`;
 const display = () => (S.displays || []).find((d) => d.id === screenId);
+// the club's colour for the top bar, darkened until white text on it is easy to read (contrast 4.5:1 or more)
+function clubColour(hex) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || '').trim()); if (!m) return '';
+  let [r, g, b] = [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16));
+  const lum = () => [r, g, b].map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }).reduce((t, v, i) => t + v * [0.2126, 0.7152, 0.0722][i], 0);
+  for (let k = 0; k < 20 && 1.05 / (lum() + 0.05) < 4.5; k++) [r, g, b] = [r, g, b].map((v) => Math.round(v * 0.88));
+  return `#${[r, g, b].map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+}
 
 // one playlist entry → the slides it makes (a leaderboard can be several pages)
 function pageSlides(it) {
@@ -278,18 +340,55 @@ const phoneURL = () => `${location.protocol === 'https:' ? location.origin : 'ht
 function phoneSlide() {
   let svg = '';
   try { const qr = qrcode(0, 'M'); qr.addData(phoneURL()); qr.make(); svg = qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true }); } catch {}
-  return `<div class="phone"><div class="qrbox">${svg}</div><div class="ptext"><div class="sub">${esc(S.name)}</div><h2>Live scores on your phone</h2>
+  return `<div class="phone"><div class="qrbox">${svg}</div><div class="ptext"><div class="k">${esc(S.name)}</div><h2>Live scores on your phone</h2>
     <p>Point your phone’s camera at the code. No app needed: the leaderboard, par 3 cameras and replays.</p><div class="purl">${esc(phoneURL().replace(/^https?:\/\//, ''))}</div></div></div>`;
 }
+
+// a page's title line: the big title, what it is, and on the right a sponsor or "1 / 3"
+const ttl = (h, k, r = '') => `<div class="ttl"><h2>${h}</h2>${k ? `<span class="k">${k}</span>` : ''}${r ? `<span class="r">${r}</span>` : ''}</div>`;
+const lbRight = (s) => { const sp = spot('leaderboard')[0]; return sp ? `Presented by ${spName(sp)}` : s.pages > 1 ? `${s.p + 1} / ${Math.min(s.pages, 4)}` : ''; };
+const isLead = (l, s) => s.p === 0 && l.played && /^T?1$/.test(String(l.pos));
+const scoreCls = (l, stab) => `tp ${!stab && l.score < 0 && l.played ? 'under' : ''}`;
 
 function lbSlide(s) {
   const fname = s.fl ? `Flight ${esc(s.fl)}` : esc(formatName(S));
   const tot = showsTotal(S), rn = tot ? roundCount(S) : 0, rc = (l, i) => { const r = l.rounds?.[i]; return r ? fmtPar(r.score, s.stab).replace(' pts', '') : '–'; };
-  return `<div class="sub">${fname} · ${multiRound(S) ? `${roundName(S)}${roundDay(S) ? ` · ${roundDay(S)}` : ''} · ` : ''}${S.format.type === 'stableford' ? 'Points' : (q.get('mode') || S.format.show) === 'gross' ? 'Gross' : 'Net'}${tot ? ' · Total' : ''}${S.locked ? (roundNow(S) === roundCount(S) - 1 ? ' · Final results' : ` · Round ${roundNow(S) + 1} final`) : ''}</div><h2>Leaderboard</h2>
-  ${spot('leaderboard')[0] ? `<div class="lbsp">Presented by ${spName(spot('leaderboard')[0])}</div>` : s.pages > 1 ? `<div class="page">Page ${s.p + 1} of ${Math.min(s.pages, 4)}</div>` : ''}
-  <table class="lb"><thead><tr><th>Pos</th><th>${S.format.type === 'stroke' ? 'Player' : 'Team'}</th>${S.flights.length > 1 && !s.fl ? '<th class="fl">Flt</th>' : ''}${Array.from({ length: rn }, (_, i) => `<th class="num rnd">R${i + 1}</th>`).join('')}<th class="num">${tot ? 'Total' : s.stab ? 'Points' : 'To par'}</th><th class="num">Thru</th></tr></thead>
-  <tbody>${s.lb.map((l) => `<tr class="${moved.has(l.key) ? 'moved' : ''}"><td class="pos">${esc(l.pos)}</td><td class="name">${esc(l.name)}${l.sub && l.sub !== l.name ? `<small>${esc(l.sub)}</small>` : ''}</td>${S.flights.length > 1 && !s.fl ? `<td class="fl">${esc(l.flight)}</td>` : ''}${Array.from({ length: rn }, (_, i) => `<td class="num rnd">${rc(l, i)}</td>`).join('')}
-  <td class="num tp ${!s.stab && l.score < 0 && l.played ? 'under' : ''}">${l.played ? fmtPar(l.score, s.stab).replace(' pts', '') : '—'}</td><td class="num">${esc(l.thru.replace('Starts ', '#'))}</td></tr>`).join('')}</tbody></table>`;
+  const flt = S.flights.length > 1 && !s.fl;
+  const kick = `${fname} · ${multiRound(S) ? `${roundName(S)} · ` : ''}${S.format.type === 'stableford' ? 'Points' : (q.get('mode') || S.format.show) === 'gross' ? 'Gross' : 'Net'}${tot ? ' · Total' : ''}${S.locked ? (roundNow(S) === roundCount(S) - 1 ? ' · Final results' : ` · Round ${roundNow(S) + 1} final`) : ''}`;
+  const cols = `grid-template-columns:5vw minmax(0,1fr)${flt ? ' 4vw' : ''}${' 5vw'.repeat(rn)} 7.4vw 5.4vw`;
+  const rail = rn <= 2 && S.screens?.side !== false ? railHtml() : '';
+  return `${ttl('Leaderboard', kick, lbRight(s))}<div class="lbwrap ${rail ? 'withrail' : ''}"><div class="lb">
+  <div class="lbh" style="${cols}"><span>Pos</span><span>${S.format.type === 'stroke' ? 'Player' : 'Team'}</span>${flt ? '<span class="n">Flt</span>' : ''}${Array.from({ length: rn }, (_, i) => `<span class="n">R${i + 1}</span>`).join('')}<span class="n">${tot ? 'Total' : s.stab ? 'Points' : 'To par'}</span><span class="n">Thru</span></div>
+  ${s.lb.map((l) => { const g = gained(l.key); return `<div class="lr ${isLead(l, s) ? 'lead' : ''}" style="${cols}"><span class="p">${esc(l.pos)}</span><span class="n">${esc(l.name)}${g > 0 || moved.has(l.key) ? `<span class="up">▲${g > 0 ? g : ''}</span>` : ''}${l.sub && l.sub !== l.name ? `<small>${esc(l.sub)}</small>` : ''}</span>${flt ? `<span class="c dim">${esc(l.flight)}</span>` : ''}${Array.from({ length: rn }, (_, i) => `<span class="c dim">${rc(l, i)}</span>`).join('')}
+  <span class="${scoreCls(l, s.stab)}">${l.played ? fmtPar(l.score, s.stab).replace(' pts', '') : '—'}</span><span class="c">${esc(l.thru.replace('Starts ', '#'))}</span></div>`; }).join('')}
+  </div>${rail}</div>`;
+}
+
+// who climbed the board in about the last half hour (positions are noted at most once a minute while the board is open)
+let posHist = [];
+function notePositions(lb) {
+  const now = Date.now();
+  if (posHist.length && now - posHist[posHist.length - 1].t < 60000) return;
+  posHist.push({ t: now, pos: Object.fromEntries(lb.filter((l) => l.played).map((l) => [l.key, parseInt(String(l.pos).replace('T', ''), 10)])) });
+  posHist = posHist.filter((x) => now - x.t < 45 * 60000);
+}
+function gained(key) {
+  if (posHist.length < 2) return 0;
+  const now = posHist[posHist.length - 1], then = posHist.find((x) => now.t - x.t <= 30 * 60000) || posHist[0];
+  return then === now || !then.pos[key] || !now.pos[key] ? 0 : then.pos[key] - now.pos[key];
+}
+// the leaderboard's side column: who's moving up, the field's birdies, and the contests' leaders
+function railHtml() {
+  const lb = board(S, S.scores, {}), ups = lb.map((l) => ({ l, g: gained(l.key) })).filter((x) => x.g > 0).sort((a, b) => b.g - a.g).slice(0, 3);
+  let aces = 0, eagles = 0, birdies = 0;
+  for (const h of S.course.holes) { const st = holeStats(S, S.scores, h.n); aces += st.aces.length; eagles += st.eagle; birdies += st.birdie; }
+  eagles -= aces;
+  const cts = (S.contests || []).map((c) => ({ c, l: contestLeader(c, true)[0] })).filter((x) => x.l).slice(0, ups.length ? 1 : 2);
+  return `<div class="rail">
+    ${ups.length ? `<div class="card"><div class="h"><span>Moving up</span><span>last 30 min</span></div>${ups.map((x) => `<div class="mini"><span>${esc(x.l.name)}</span><b style="color:var(--ok)">▲ ${x.g}</b></div>`).join('')}</div>` : ''}
+    <div class="card"><div class="h"><span>The field today</span></div><div class="fstats"><div><b>${aces}</b><span>Aces</span></div><div><b>${eagles}</b><span>Eagles</span></div><div><b>${birdies}</b><span>Birdies</span></div></div></div>
+    ${cts.map(({ c, l }) => `<div class="card ctl"><div class="h"><span>${c.kind === 'ld' ? 'Long drive' : 'Closest to the pin'}</span><span>Hole ${c.hole}</span></div><div class="who">${esc(l.name)}</div><div class="d">${esc(fmtDist(c, l.dist))}</div></div>`).join('')}
+  </div>`;
 }
 
 const isMatch = () => S.format.type === 'match';
@@ -302,17 +401,17 @@ function matchSlides(secs) {
 function matchesSlide(s) {
   const T = Object.fromEntries(S.teams.map((t) => [t.id, t])), nm = (id) => esc(T[id] ? T[id].name || T[id].players.map((p) => p.name.split(' ').pop()).join(' / ') : '');
   const c = s.c, sideOf = (id) => T[id]?.side || '';
-  // the leader's colour: their cup side's, or the club's accent without a cup
+  // the leader's colour: their cup side's, or the flag yellow without a cup
   const col = (r) => { if (!r.leader && !r.winner) return ''; const id = (r.winner || r.leader) === 'A' ? r.a : r.b; return c.on ? (sideOf(id) || ((r.winner || r.leader) === 'A' ? 'A' : 'B')) : 'ld'; };
   const res = (r) => r.done ? (r.halved ? '½<small>halved</small>' : `${esc(r.text)}<small>final</small>`) : r.started ? `${esc(r.text)}<small>thru ${esc(r.thru)}</small>` : `—<small>${esc(r.thru === '—' ? 'not started' : r.thru.toLowerCase())}</small>`;
   const share = (c.nowA + (c.total - c.nowA - c.nowB) / 2) / Math.max(1, c.total); // matches not started count half each
-  const cupHtml = c.on ? `<div class="cupline"><div class="sd l"><span style="color:#f2a19d">${esc(c.a)}</span><em>${fmtPts(c.A)}</em></div>
-    <div class="cupbar" style="--cb:linear-gradient(90deg,#c94a43 0 ${Math.round(share * 100)}%,#3b72d1 ${Math.round(share * 100)}%)"></div>
-    <div class="sd"><em>${fmtPts(c.B)}</em><span style="color:#9dbcf2">${esc(c.b)}</span></div></div>
-    <div class="cupnote">${c.left ? `If it finished now: ${esc(c.a)} ${fmtPts(c.nowA)}, ${esc(c.b)} ${fmtPts(c.nowB)} · ` : 'Final · '}${fmtPts(c.toWin)} to win</div>` : '';
-  return `<div class="sub">${esc(formatName(S))}${S.locked ? ' · Final results' : ''}</div><h2>Matches</h2>
-  ${spot('leaderboard')[0] ? `<div class="lbsp">Presented by ${spName(spot('leaderboard')[0])}</div>` : s.pages > 1 ? `<div class="page">Page ${s.p + 1} of ${s.pages}</div>` : ''}
-  ${cupHtml}<div class="mgrid">${s.list.map((r) => { const w = r.winner || r.leader;
+  const cupHtml = c.on ? `<div class="cupline"><div class="sd l"><span style="color:#ff8a80">${esc(c.a)}</span><em style="color:#ff8a80">${fmtPts(c.A)}</em></div>
+    <div><div class="cupbar" style="--cb:linear-gradient(90deg,#d9473f 0 ${Math.round(share * 100)}%,#3b6fd4 ${Math.round(share * 100)}%)"></div>
+    <div class="cupnote">${fmtPts(c.toWin)} to win${c.left ? ` · if it ended now: ${esc(c.a)} ${fmtPts(c.nowA)}, ${esc(c.b)} ${fmtPts(c.nowB)}` : ' · Final'}</div></div>
+    <div class="sd"><em style="color:#8fb4ff">${fmtPts(c.B)}</em><span style="color:#8fb4ff">${esc(c.b)}</span></div></div>` : '';
+  const rows = Math.ceil(s.list.length / 2);
+  return `${c.on ? '' : ttl('Matches', `${esc(formatName(S))}${S.locked ? ' · Final results' : ''}`, lbRight(s))}
+  ${cupHtml}<div class="mgrid" style="grid-template-rows:repeat(${rows},minmax(0,6vw))">${s.list.map((r) => { const w = r.winner || r.leader;
     return `<div class="mt ${r.done ? 'done' : ''}"><div class="a ${w === 'B' ? 'lo' : ''}">${nm(r.a)}</div><div class="s ${col(r)}">${res(r)}</div><div class="z ${w === 'A' ? 'lo' : ''}">${nm(r.b)}</div></div>`; }).join('')}</div>`;
 }
 // Individuals: every player, ranked by the event's net or gross, with both shown
@@ -325,14 +424,14 @@ function indivSlides(fl, secs) {
   return Array.from({ length: pages }, (_, p) => ({ k: 'indiv', fl, mode, stab, other, lb: lb.slice(p * rows, p * rows + rows), p, pages, secs }));
 }
 function indivSlide(s) {
-  const fname = s.fl ? `Flight ${esc(s.fl)}` : 'Every player';
+  const fname = s.fl ? `Flight ${esc(s.fl)}` : 'Every player', flt = S.flights.length > 1 && !s.fl;
   const o = (l) => { const x = s.other && s.other.find((y) => y.key === l.key); return x && x.played ? fmtPar(x.score) : '—'; };
   const first = s.mode === 'gross' ? 'Gross' : 'Net', second = s.mode === 'gross' ? 'Net' : 'Gross';
-  return `<div class="sub">${fname} · ${s.stab ? 'Points' : `Ranked by ${first.toLowerCase()}`}${S.locked ? ' · Final results' : ''}</div><h2>Individuals</h2>
-  ${s.pages > 1 ? `<div class="page">Page ${s.p + 1} of ${s.pages}</div>` : ''}
-  <table class="lb"><thead><tr><th>Pos</th><th>Player</th>${S.flights.length > 1 && !s.fl ? '<th class="fl">Flt</th>' : ''}<th class="num">${s.stab ? 'Points' : first}</th>${s.stab ? '' : `<th class="num">${second}</th>`}<th class="num">Thru</th></tr></thead>
-  <tbody>${s.lb.map((l) => `<tr><td class="pos">${esc(l.pos)}</td><td class="name">${esc(l.name)}${l.sub && l.sub !== l.name ? `<small>${esc(l.sub)}</small>` : ''}</td>${S.flights.length > 1 && !s.fl ? `<td class="fl">${esc(l.flight)}</td>` : ''}
-  <td class="num tp ${!s.stab && l.score < 0 && l.played ? 'under' : ''}">${l.played ? fmtPar(l.score, s.stab).replace(' pts', '') : '—'}</td>${s.stab ? '' : `<td class="num gr">${o(l)}</td>`}<td class="num">${esc(l.thru.replace('Starts ', '#'))}</td></tr>`).join('')}</tbody></table>`;
+  const cols = `grid-template-columns:5vw minmax(0,1fr)${flt ? ' 4vw' : ''} 7.4vw${s.stab ? '' : ' 6vw'} 5.4vw`;
+  return `${ttl('Individuals', `${fname} · ${s.stab ? 'Points' : `Ranked by ${first.toLowerCase()}`}${S.locked ? ' · Final results' : ''}`, s.pages > 1 ? `${s.p + 1} / ${s.pages}` : '')}
+  <div class="lbwrap"><div class="lb"><div class="lbh" style="${cols}"><span>Pos</span><span>Player</span>${flt ? '<span class="n">Flt</span>' : ''}<span class="n">${s.stab ? 'Points' : first}</span>${s.stab ? '' : `<span class="n">${second}</span>`}<span class="n">Thru</span></div>
+  ${s.lb.map((l) => `<div class="lr ${isLead(l, s) ? 'lead' : ''}" style="${cols}"><span class="p">${esc(l.pos)}</span><span class="n">${esc(l.name)}${l.sub && l.sub !== l.name ? `<small>${esc(l.sub)}</small>` : ''}</span>${flt ? `<span class="c dim">${esc(l.flight)}</span>` : ''}
+  <span class="${scoreCls(l, s.stab)}">${l.played ? fmtPar(l.score, s.stab).replace(' pts', '') : '—'}</span>${s.stab ? '' : `<span class="c dim">${o(l)}</span>`}<span class="c">${esc(l.thru.replace('Starts ', '#'))}</span></div>`).join('')}</div></div>`;
 }
 
 function holeArt(h) {
@@ -367,59 +466,86 @@ function camInner(url, n) {
   if (/\.m3u8(\?|$)/.test(url)) return `<video muted playsinline autoplay poster="${BLANK}" data-hls="${esc(url)}"></video><div class="soon"><i></i><b>Coming up live</b><small>${n ? `Hole ${n}` : 'Clubhouse'} · the picture starts in a few seconds</small></div><span class="tag">${camTag(n)}</span>`;
   return `<iframe src="${esc(url)}" allow="autoplay; fullscreen" title="${n ? `Hole ${n}` : 'Clubhouse'} camera"></iframe><span class="tag">${camTag(n)}</span>`;
 }
-// a camera full screen: what it is along the bottom (Hole 7 · Closest to the pin, Clubhouse) and a contest's leader
+// a camera full screen: the picture, and a lower third (Hole 7 · Closest to the pin, Clubhouse) with a contest's leader
 function camSlide(n) {
   const c = camList(S, { all: true }).find((x) => x.n === n), h = S.course.holes[n - 1];
   const ct = (c?.contests || [])[0], lead = ct ? contestLeader(ct, true)[0] : null;
   const sub = c?.kind === 'pro' ? `From ${c.by ? `${esc(c.by)}’s` : 'the pro’s'} iPhone` : h ? `${h.yds ? `${h.yds} yds · ` : ''}Par ${h.par}` : '';
   return `<div class="camfull"><div class="cam">${camHtml(S.cams[n], n)}</div>
-    <div class="camlow"><div class="a"><h3>${esc(camTitle(S, n))}</h3>${sub ? `<p>${sub}</p>` : ''}</div>${lead ? `<div class="b"><small>LEADER</small><b>${esc(lead.name)} · ${fmtDist(ct, lead.dist)}</b></div>` : ''}</div></div>`;
+    <div class="camlow"><div class="a"><h3>${esc(camTitle(S, n))}</h3>${sub ? `<p>${sub}</p>` : ''}</div>${lead ? `<div class="b"><small>Leader</small><b>${esc(lead.name)} · ${fmtDist(ct, lead.dist)}</b></div>` : ''}</div></div>`;
 }
 
+// a par 3: its camera full screen (or a drawing of the hole), the hole along the bottom, its contests and numbers floating at the right
 function p3Slide(s) {
   const h = s.h, st = holeStats(S, S.scores, h.n);
   const sp = spot('hole', h.n)[0] || S.sponsors.find((x) => !x.spot && x.holes.includes(h.n));
-  const cs = S.contests.filter((c) => c.hole === h.n);
+  const facts = [h.yds ? `${h.yds} yds` : '', 'Par 3', h.hcp ? `SI ${h.hcp}` : '', st.avg ? `Avg ${st.avg.toFixed(2)}` : ''].filter(Boolean).join(' · ');
   return `<div class="p3"><div class="cam">${camHtml(S.cams[h.n], h.n)}</div>
-  <div class="p3info"><div><div class="sub">Par 3</div><div class="bignum">Hole ${h.n}</div><div class="facts">${h.yds ? `<b>${h.yds}</b> yds · ` : ''}Par <b>3</b> · SI ${h.hcp}${st.avg ? ` · Avg <b>${st.avg.toFixed(2)}</b>` : ''}</div></div>
-  ${sp ? `<div class="presented">Presented by <b>${esc(sp.name)}</b>${sp.line ? `<br>${esc(sp.line)}` : ''}</div>` : ''}
-  ${cs.map((c) => { const l = contestLeader(c, true).slice(0, 3), csp = c.sponsor || spot('contest', h.n)[0]?.name; return `<div class="box"><h3>${c.kind === 'ld' ? 'Long drive' : 'Closest to the pin'}${csp ? ` · ${esc(csp)}` : ''}</h3><div class="rows">${l.length ? l.map((e, i) => `<div><span>${i + 1}. ${esc(e.name)}</span><span>${fmtDist(c, e.dist)}</span></div>`).join('') : '<div><span>No one on the board yet</span><span></span></div>'}</div></div>`; }).join('')}
-  <div class="box stats"><div><b>${st.aces.length}</b><span>Aces</span></div><div><b>${st.birdie + st.eagle - st.aces.length}</b><span>Birdies</span></div><div><b>${st.par0}</b><span>Pars</span></div><div><b>${st.bogey + st.worse}</b><span>Over</span></div></div>
-  </div></div>`;
+  <div class="camlow"><div class="a"><h3>Hole ${h.n}</h3><p>${facts}</p></div>${sp ? `<div class="b"><small>Presented by</small>${sp.logo ? `<img src="${esc(sp.logo)}" alt="${esc(sp.name)}">` : `<b>${esc(sp.name)}</b>`}</div>` : ''}</div>
+  ${p3Info(h, st)}</div>`;
+}
+function p3Info(h, st) {
+  const cs = S.contests.filter((c) => c.hole === h.n);
+  return `<div class="p3info">${cs.map((c) => { const l = contestLeader(c, true).slice(0, 3), csp = c.sponsor || spot('contest', h.n)[0]?.name;
+    return `<div class="card"><div class="h"><span>${c.kind === 'ld' ? 'Long drive' : 'Closest to the pin'}</span><span>Hole ${h.n}</span></div>
+    ${l.length ? `<div class="ld">${esc(l[0].name)}<em>${esc(fmtDist(c, l[0].dist))}</em></div>` : '<div class="ld" style="opacity:.6">No one yet</div>'}
+    ${c.prize || csp ? `<div class="sb">${c.prize ? `Winner gets ${c.prize.toLocaleString()} points` : ''}${c.prize && csp ? ' · ' : ''}${csp ? esc(csp) : ''}</div>` : ''}
+    ${l.slice(1).map((e, i) => `<div class="mini"><span>${i + 2} · ${esc(e.name)}</span><b>${esc(fmtDist(c, e.dist))}</b></div>`).join('')}</div>`; }).join('')}
+  <div class="card"><div class="h"><span>This hole today</span></div><div class="fstats"><div><b>${st.aces.length}</b><span>Aces</span></div><div><b>${st.birdie + st.eagle - st.aces.length}</b><span>Birdies</span></div><div><b>${st.par0}</b><span>Pars</span></div><div><b>${st.bogey + st.worse}</b><span>Over</span></div></div></div>
+  </div>`;
 }
 
 function contestsSlide() {
-  return `<div class="sub">Contests</div><h2>On the board</h2><div class="grid2">${S.contests.map((c) => { const l = contestLeader(c, true).slice(0, 5); // TVs: checked entries only
-    return `<div class="box"><h3>${esc(c.label || (c.kind === 'ld' ? 'Long drive' : 'Closest to the pin'))} · Hole ${c.hole}${c.sponsor ? ` · ${esc(c.sponsor)}` : ''}</h3><div class="rows">${l.length ? l.map((e, i) => `<div><span>${i + 1}. ${esc(e.name)}</span><span>${fmtDist(c, e.dist)}</span></div>`).join('') : '<div><span>No one yet</span><span></span></div>'}</div>${c.prize ? `<div class="prize">Winner gets ${c.prize.toLocaleString()} points</div>` : ''}</div>`; }).join('')}</div>
-  ${S.contests.some((c) => c.self) ? '<div class="ctfoot">Enter yours on the contest hole in the Flagcast app · Points only, no wagering</div>' : ''}`;
+  const list = S.contests, n = list.length <= 4 ? list.length : Math.ceil(list.length / 2), two = list.length > 4;
+  const hole = (c) => S.course.holes[c.hole - 1];
+  return `${ttl('Contests', 'On the board now', list.some((c) => c.self) ? 'Points only, no wagering' : '')}
+  <div class="cts" style="--n:${n}">${list.map((c) => { const l = contestLeader(c, true).slice(0, two ? 2 : 3), h = hole(c); // TVs: checked entries only
+    return `<div class="ct"><div class="band"><b>${c.kind === 'ld' ? 'Longest drive' : 'Closest to the pin'}</b><span>Hole ${c.hole}${h ? ` · par ${h.par}` : ''}</span></div><div class="in">
+    ${l.length ? `<span class="k">Leader</span><div class="who">${esc(l[0].name)}</div><div class="d">${esc(fmtDist(c, l[0].dist))}</div>` : '<div class="none">No one on the board yet</div>'}
+    <div class="rest">${l.slice(1).map((e, i) => `<div class="mini"><span>${i + 2} · ${esc(e.name)}</span><b>${esc(fmtDist(c, e.dist))}</b></div>`).join('')}
+    ${c.prize || c.sponsor ? `<div class="prize">${c.prize ? `Winner gets ${c.prize.toLocaleString()} points` : ''}${c.prize && c.sponsor ? ' · ' : ''}${c.sponsor ? esc(c.sponsor) : ''}</div>` : ''}</div></div></div>`; }).join('')}</div>
+  ${list.some((c) => c.self) ? '<div class="ctfoot">Enter yours on the contest hole in the Flagcast app</div>' : ''}`;
 }
 
 function skinsSlide() {
-  const sk = skins(S, S.scores);
-  return `<div class="sub">Gross skins</div><h2>Skins</h2><div class="skins">${sk.map((x) => `<div class="${x.won ? 'won' : ''}"><b>Hole ${x.hole}</b><p>${x.won ? `${esc(x.won.name)} · ${x.score}${x.worth > 1 ? ` · ${x.worth} skins` : ''}` : x.tied ? `Tied at ${x.score}, carries over` : 'Still playing'}</p></div>`).join('')}</div>`;
+  const sk = skins(S, S.scores).slice(0, S.course.holes.length || 18);
+  // what the next skin is worth: ties carry over, in hole order
+  let pot = 1; for (const x of sk) { if (x.won) pot = 1; else if (x.tied) pot++; }
+  const most = {}; for (const x of sk) if (x.won) most[x.won.name] = (most[x.won.name] || 0) + (x.worth || 1);
+  const top = Object.entries(most).sort((a, b) => b[1] - a[1]).slice(0, 5);
+  return `${ttl('Skins', 'Gross')}<div class="skw"><div class="skins" style="grid-template-rows:repeat(${Math.ceil(sk.length / 9)},minmax(0,1fr))">${sk.map((x) => `<div class="${x.won ? 'won' : x.tied ? 'tied' : 'open'}"><b>${x.hole}</b><p>${x.won ? `${esc(x.won.name)}${x.worth > 1 ? ` · ${x.worth} skins` : ''}` : x.tied ? 'Tied, carries' : 'Playing'}</p></div>`).join('')}</div>
+  <div class="rail">${pot > 1 ? `<div class="card"><div class="h"><span>Carrying over</span></div><div class="big">${pot}</div><div style="font-size:1.5vw;margin-top:.4vw">skins on the next win</div></div>` : ''}
+  <div class="card" style="flex:1"><div class="h"><span>Most skins</span></div>${top.length ? top.map(([nm, k]) => `<div class="mini"><span>${esc(nm)}</span><b>${k}</b></div>`).join('') : '<div class="mini"><span>No skins won yet</span></div>'}</div></div></div>`;
 }
 
 function fundSlide() {
   const f = S.fund, pct = f.goal ? Math.min(100, Math.round(f.raised / f.goal * 100)) : 0;
-  return `<div class="fund"><div><div class="sub">${esc(f.label || 'Raised today')}</div><div class="amt">$${Math.round(f.raised).toLocaleString()}</div>
+  return `<div class="fund"><div><div class="k">${esc(f.label || 'Raised today')}</div><div class="amt">$${Math.round(f.raised).toLocaleString()}</div>
   ${f.goal ? `<div class="bar"><i style="width:${pct}%"></i></div><p>${pct}% of our $${Math.round(f.goal).toLocaleString()} goal${f.give ? ` · Give at ${esc(f.give.replace(/^https:\/\//, ''))}` : ''}</p>` : ''}</div></div>`;
 }
 
 const SPOT_NAMES = { title: 'Title sponsor', leaderboard: 'Leaderboard', cam: 'Par 3 cameras', contest: 'Contests', turn: 'The turn', ace: 'Hole in one', slide: '', hole: '' };
 function sponsorsSlide() {
-  const card = (x) => `<div class="sp"><div>${spName(x)}<small>${x.spot === 'hole' && x.holes.length ? `Hole ${x.holes.join(', ')}` : esc(SPOT_NAMES[x.spot] || '')}</small></div></div>`;
-  const title = spot('title'), gold = S.sponsors.filter((x) => ['leaderboard', 'cam', 'contest', 'turn', 'ace'].includes(x.spot)), rest = S.sponsors.filter((x) => !['title', 'leaderboard', 'cam', 'contest', 'turn', 'ace'].includes(x.spot));
-  return `<div class="sub">Thank you</div><h2>Our sponsors</h2>
-  ${title.length ? `<div class="sponsors">${title.map(card).join('')}</div>` : ''}
-  ${gold.length ? `<div class="sponsors">${gold.map(card).join('')}</div>` : ''}
-  ${rest.length ? `<div class="sponsors">${rest.map(card).join('')}</div>` : ''}`;
+  const ORDER = ['title', 'leaderboard', 'cam', 'contest', 'turn', 'ace'], rank = (x) => { const i = ORDER.indexOf(x.spot); return i < 0 ? 9 : i; };
+  const title = spot('title'), rest = S.sponsors.filter((x) => x.spot !== 'title').sort((a, b) => rank(a) - rank(b));
+  const c = rest.length <= 4 ? Math.min(4, Math.max(2, rest.length)) : rest.length <= 8 ? 4 : 5, rows = Math.ceil(rest.length / c);
+  const tile = (x, cls = '') => `<div class="sp ${cls}">${x.logo ? `<img src="${esc(x.logo)}" alt="${esc(x.name)}">` : `<b>${esc(x.name)}</b>`}<small>${x.spot === 'hole' && x.holes.length ? `Hole ${x.holes.join(', ')}` : esc(SPOT_NAMES[x.spot] || '')}</small></div>`;
+  const tr = [title.length ? `minmax(0,${rest.length ? 1.4 : 1}fr)` : '', rows ? `repeat(${rows},minmax(0,1fr))` : ''].filter(Boolean).join(' ');
+  return `${ttl('Thank you to our sponsors', '')}<div class="spwall" style="--c:${c};grid-template-rows:${tr}">${title.map((x) => tile(x, 't')).join('')}${rest.map((x) => tile(x)).join('')}</div>`;
 }
 function sponsorSlide(s) {
   const x = s.sp;
-  return `<div class="spone"><div><div class="sub">${esc(SPOT_NAMES[x.spot] ? `${SPOT_NAMES[x.spot]} sponsor` : 'Thank you to our sponsor')}</div>${x.logo ? `<img src="${esc(x.logo)}" alt="${esc(x.name)}"><p>${esc(x.line || x.name)}</p>` : `<b>${esc(x.name)}</b>${x.line ? `<p>${esc(x.line)}</p>` : ''}`}</div></div>`;
+  return `<div class="spone"><div><div class="k">${esc(SPOT_NAMES[x.spot] ? `${SPOT_NAMES[x.spot]} sponsor` : 'Thank you to our sponsor')}</div><div class="tile">${x.logo ? `<img src="${esc(x.logo)}" alt="${esc(x.name)}">` : `<b>${esc(x.name)}</b>`}</div>${x.line ? `<p>${esc(x.line)}</p>` : ''}</div></div>`;
 }
 function scheduleSlide() {
-  return `<div class="sub">${esc(S.name)}</div><h2>Today</h2><div class="sched">${(S.schedule || []).map((x) => `<div><time>${esc(x.time)}</time><span>${esc(x.what)}</span></div>`).join('')}</div>`;
+  const list = S.schedule || [];
+  return `${ttl('Today', esc(S.name))}<div class="sched" style="grid-template-rows:repeat(${list.length},minmax(0,6vw))">${list.map((x) => `<div><time>${esc(x.time)}</time><span>${esc(x.what)}</span></div>`).join('')}</div>`;
+}
+
+// what each page is called (the bottom bar's "Next: …")
+function slideName(s) {
+  return { lb: 'Leaderboard', matches: 'Matches', indiv: 'Individuals', contests: 'Contests', skins: 'Skins', fund: 'Fundraising', sponsors: 'Sponsors', schedule: 'Today', phone: 'Live scores on your phone' }[s.k]
+    || (s.k === 'p3' ? `Hole ${s.h.n} camera` : s.k === 'cam' ? camTitle(S, s.h.n) : s.k === 'sponsor' ? s.sp.name : '');
 }
 
 function draw(s) {
@@ -453,7 +579,7 @@ function show(next) {
   const stage = $('stage');
   const old = curEl;
   const el = document.createElement('div');
-  el.className = 'slide';
+  el.className = `slide${['p3', 'cam'].includes(slides[next].k) ? ' bleed' : ''}`;
   el.innerHTML = draw(slides[next]);
   stage.appendChild(el);
   startVideo(el);
@@ -464,6 +590,13 @@ function show(next) {
   if (old) { old.classList.remove('on'); setTimeout(() => { old.querySelectorAll('video').forEach(detach); old.remove(); }, 700); }
   stage.querySelector('.empty')?.remove();
   idx = next;
+  loopBar();
+}
+// the bottom bar: what's next, and a dot for each page of the loop
+function loopBar() {
+  const many = slides.length > 1 && !forced, after = slides[(idx + 1) % slides.length];
+  $('next').textContent = many && after ? `Next: ${slideName(after)}` : '';
+  $('dots').innerHTML = many && slides.length <= 12 ? slides.map((_, i) => `<i class="${i === idx ? 'on' : ''}"></i>`).join('') : '';
 }
 
 function advance() {
@@ -485,11 +618,13 @@ function refresh() {
     const tmp = document.createElement('div'); tmp.innerHTML = draw(slides[idx]);
     const side = cur.querySelector('.p3info'), fresh = tmp.querySelector('.p3info');
     if (side && fresh) side.replaceWith(fresh);
+    loopBar();
     return;
   }
   cur.innerHTML = draw(slides[idx]);
   cur.dataset.sig = sig(slides[idx]);
   startVideo(cur);
+  loopBar();
 }
 
 function takeover(html, cls, ms) {
@@ -504,6 +639,7 @@ function onState(s) {
   const lb = board(s, s.scores);
   moved = new Set();
   for (const l of lb) { const p = parseInt(String(l.pos).replace('T', ''), 10); if (lastPos[l.key] && p && p < lastPos[l.key]) moved.add(l.key); lastPos[l.key] = p; }
+  notePositions(lb);
   // the ticker: setup text plus what just happened
   if (S) for (const t of s.teams) for (const [pid, arr] of Object.entries(s.scores[t.id] || {})) {
     const before = (S.scores[t.id] || {})[pid] || [];
@@ -512,11 +648,15 @@ function onState(s) {
   recent = recent.slice(0, 6);
   S = s;
   applyBrand(s);
+  const ac = clubColour(s.brand?.accent); if (ac) document.documentElement.style.setProperty('--club', ac);
+  document.documentElement.classList.toggle('plain', s.screens?.bg === 'black');
   document.title = `${s.screens?.title || s.name} · Leaderboard`;
   $('title').textContent = s.screens?.title || s.name || 'Leaderboard';
+  $('evsub').textContent = [s.club, s.screens?.title && s.screens.title !== s.name ? s.name : '', formatName(s)].filter(Boolean).join(' · ');
+  $('rnd').textContent = multiRound(s) ? `${roundName(s)}${roundDay(s) ? ` · ${roundDay(s)}` : ''}` : '';
   const tick = [...recent, s.screens?.ticker].filter(Boolean).join('   ·   ');
   $('ticker').textContent = tick || `${s.name}${s.club ? ` · ${s.club}` : ''}`;
-  $('tickTag').textContent = recent.length ? 'JUST IN' : 'UPDATE';
+  $('tickTag').textContent = recent.length ? 'JUST IN' : '';
   // hole in one: take over every screen for 25 seconds (only aces that happen while the page is open)
   const aces = s.aces || [];
   if (seenAces === null) seenAces = new Set(aces.map((a) => a.at));
@@ -531,7 +671,7 @@ function onState(s) {
   if (!tk && !$('take').hidden && $('take').dataset.from === 'live') endTake();
   // title sponsor in the header
   const ts = spot('title')[0], tspEl = $('tsp');
-  tspEl.hidden = !ts; tspEl.innerHTML = ts ? `PRESENTED BY ${spName(ts)}` : '';
+  tspEl.hidden = !ts; tspEl.innerHTML = ts ? `Presented by <span class="tile">${ts.logo ? `<img src="${esc(ts.logo)}" alt="${esc(ts.name)}">` : esc(ts.name)}</span>` : '';
   if (ts) seen(ts.id);
   const wasForced = forced;
   if (first) advance(); else { slides = build(); if (forced !== wasForced) { idx = -1; advance(); } else refresh(); }

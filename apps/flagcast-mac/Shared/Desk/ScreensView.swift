@@ -99,6 +99,8 @@ struct ScreensView: View {
                 Stepper("\(doc.ev.screens.seconds) seconds on each page", value: $doc.ev.screens.seconds, in: 5...60)
                 Stepper("\(doc.ev.screens.rows) rows on each leaderboard page", value: $doc.ev.screens.rows, in: 5...20)
                 Toggle("Show gross skins", isOn: $doc.ev.screens.skins)
+                Toggle("Leaderboard side column (moving up, birdies, contest leaders)", isOn: $doc.ev.screens.side)
+                Picker("Background", selection: $doc.ev.screens.bg) { Text("The club’s colour").tag("club"); Text("Plain black").tag("black") }
                 TextField("Ticker along the bottom", text: $doc.ev.screens.ticker, prompt: Text("Lunch is served at the turn. Awards at 3 PM in the tent."), axis: .vertical)
             } header: { Text("How the TVs look") } footer: { Help("For every TV in this tournament. Press Save to put it on them.") }
         }

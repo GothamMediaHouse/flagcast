@@ -318,7 +318,9 @@ function cleanSetup(s, old) {
     flights: (Array.isArray(s.flights) ? s.flights : []).slice(0, 12).map((x) => clip(x, 12)).filter(Boolean),
     teams,
     screens: { title: clip(s.screens?.title, 80), ticker: clip(s.screens?.ticker, 300), seconds: num(s.screens?.seconds, 5, 60, 12),
-      skins: !!s.screens?.skins, rows: num(s.screens?.rows, 5, 20, 10) },
+      skins: !!s.screens?.skins, rows: num(s.screens?.rows, 5, 20, 10),
+      // the TV board's look: the leaderboard's side column (moving up, the field, contest leaders), and the background
+      side: s.screens?.side !== false, bg: s.screens?.bg === 'black' ? 'black' : 'club' },
     cams: Object.fromEntries(Object.entries(s.cams || {}).filter(([h, u]) => Number.isInteger(Number(h)) && Number(h) >= 0 && Number(h) <= 18 && /^https:\/\//.test(u || '')).map(([h, u]) => [Number(h), clip(u, 500)])),
     // spot: where the sponsor shows (see SPOTS). holes: which holes, for hole, camera and contest spots
     sponsors: (Array.isArray(s.sponsors) ? s.sponsors : []).slice(0, 60).map((x) => {

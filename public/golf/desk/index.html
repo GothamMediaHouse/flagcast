@@ -342,6 +342,8 @@ table.t .n { width: 64px; }
     <label class="f">Seconds on each page<input id="f-secs" type="number" min="5" max="60"></label>
     <label class="f">Rows on each leaderboard page<input id="f-rows" type="number" min="5" max="20"></label>
     <label class="f">Show gross skins<select id="f-skins"><option value="">No</option><option value="1">Yes</option></select></label>
+    <label class="f">Leaderboard side column<select id="f-side"><option value="1">On: moving up, birdies, contest leaders</option><option value="">Off: the leaderboard only</option></select></label>
+    <label class="f">Background<select id="f-bg"><option value="club">The club’s colour</option><option value="black">Plain black</option></select></label>
   </div>
   <label class="f" style="margin-top:14px">Ticker text along the bottom<input id="f-ticker" placeholder="Lunch is served at the turn. Awards at 3 PM in the tent."></label>
   </div>
@@ -638,6 +640,7 @@ function fill() {
   $('f-type').value = EV.format.type; $('f-count').value = EV.format.count; $('f-allow').value = EV.format.allowance; $('f-show').value = EV.format.show; $('f-nine').value = EV.format.nine || '';
   $('f-flights').value = EV.flights.join(', '); $('f-side').value = EV.sideGames === false ? '' : '1';
   $('f-title').value = EV.screens.title || ''; $('f-secs').value = EV.screens.seconds; $('f-rows').value = EV.screens.rows; $('f-skins').value = EV.screens.skins ? '1' : '';
+  $('f-side').value = EV.screens.side === false ? '' : '1'; $('f-bg').value = EV.screens.bg === 'black' ? 'black' : 'club';
   $('f-ticker').value = EV.screens.ticker || '';
   $('f-fund').value = EV.fund.on ? '1' : ''; $('f-fundLabel').value = EV.fund.label; $('f-goal').value = EV.fund.goal || ''; $('f-give').value = EV.fund.give; $('raised').value = EV.fund.raised || '';
   showFormat(); setMapLinks(); drawCourse(); drawPhotos(); drawTees(); drawTeams(); drawContests(); drawCams(); drawSponsors(); drawStaff(); drawLock();
@@ -651,7 +654,7 @@ function read() {
     match: $('f-match').value, cup: { on: !!$('f-cup').value, a: val('f-cupA') || 'Reds', b: val('f-cupB') || 'Blues' }, indiv: !!$('f-indiv').value };
   EV.flights = val('f-flights').split(',').map((s) => s.trim()).filter(Boolean);
   EV.sideGames = !!$('f-side').value;
-  EV.screens = { title: val('f-title'), seconds: Number($('f-secs').value) || 12, rows: Number($('f-rows').value) || 10, skins: !!$('f-skins').value, ticker: val('f-ticker') };
+  EV.screens = { title: val('f-title'), seconds: Number($('f-secs').value) || 12, rows: Number($('f-rows').value) || 10, skins: !!$('f-skins').value, ticker: val('f-ticker'), side: !!$('f-side').value, bg: $('f-bg').value };
   EV.fund = { ...EV.fund, on: !!$('f-fund').value, label: val('f-fundLabel'), goal: Number($('f-goal').value) || 0, give: val('f-give') };
 }
 document.addEventListener('input', (e) => { if (e.target.closest('#s-setup, #s-teams, #s-screens, #s-contests') && !e.target.closest('.entries, [data-sp="tvs"], #addtv') && !['flash', 'raised', 'paste', 'cq'].includes(e.target.id)) setDirty(); });

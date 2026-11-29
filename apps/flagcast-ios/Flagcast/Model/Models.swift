@@ -139,10 +139,13 @@ struct Course: Codable, Hashable {
 
 struct Screens: Codable, Hashable {
     var title: String = "", ticker: String = "", seconds: Int = 12, skins: Bool = false, rows: Int = 10
+    /// the TV board: the leaderboard's side column, and the background ("club" colour or "black")
+    var side: Bool = true, bg: String = "club"
     init() {}
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
         title = c.str(.title); ticker = c.str(.ticker); seconds = c.int(.seconds, 12); skins = c.bool(.skins, false); rows = c.int(.rows, 10)
+        side = c.bool(.side, true); bg = c.str(.bg, "club")
     }
 }
 
