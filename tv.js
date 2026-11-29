@@ -41,7 +41,7 @@ export async function tv(request, env) {
   const j = await r.json();
   if (b.feed && j.event) {
     const S = await stateOf(env, j.event.id);
-    if (S) j.feed = tvFeed(S, j.tv.id, `${url.protocol}//${url.host}`);
+    if (S) j.feed = tvFeed(S, j.tv.id, `${url.protocol}//${url.host}`, Number(b.feed) >= 2 ? 2 : 1);
   }
   return json(j);
 }
@@ -54,6 +54,7 @@ async function stateOf(env, id) {
 // "Watch a demo": the tournament Flagcast Admin marked Demo (the same one the player app's "Try a demo" opens), as a
 // TV that isn't any club's would show it. No token: it isn't paired, joins no screens list and counts as no TV.
 async function demo(request, env, origin) {
+  let look = 1; try { look = Number((await request.clone().json()).look) >= 2 ? 2 : 1; } catch {}
   const none = () => json({ error: 'The demo isn’t available right now. Try again later.' }, 404);
   const r = await clubs(new Request(request.url, { method: 'POST', headers: request.headers, body: '{}' }), env, 'demo-find');
   const { id } = await r.json().catch(() => ({}));
@@ -61,5 +62,5 @@ async function demo(request, env, origin) {
   const S = await stateOf(env, id);
   if (!S?.brand?.marked) return none();
   return json({ tv: { id: 'demo', name: 'Demo' }, club: { name: 'Flagcast', logo: '', accent: '', flagcast: true },
-    event: { id: S.id, name: S.name || 'Demo tournament', date: S.date || '' }, next: null, check: 10, feed: tvFeed(S, '', origin) });
+    event: { id: S.id, name: S.name || 'Demo tournament', date: S.date || '' }, next: null, check: 10, feed: tvFeed(S, '', origin, look) });
 }

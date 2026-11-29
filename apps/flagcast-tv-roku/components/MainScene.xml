@@ -51,37 +51,63 @@
       </Label>
     </Group>
 
-    <!-- the board -->
+    <!-- the board, in the web board's look: the club's colour across the top bar (its logo top left) and tinting the
+         background, the page in the stage (1920×862), and a bottom bar with the title sponsor, the ticker and what's next -->
     <Group id="board" visible="false">
-      <Rectangle width="1920" height="116" color="0x123628FF" />
-      <Poster id="logo" translation="[60,23]" width="160" height="70" loadDisplayMode="scaleToFit" />
-      <Label id="title" translation="[250,30]" width="1300" color="0xEEF3ECFF">
-        <Font role="font" uri="font:BoldSystemFontFile" size="52" />
+      <Rectangle id="boardBg" width="1920" height="1080" color="0x050908FF" />
+      <Rectangle id="glow" translation="[960,0]" width="960" height="540" color="0x1C4A3730" />
+      <Rectangle id="topBar" width="1920" height="134" color="0x1C4A37FF" />
+      <Rectangle id="topLine" translation="[0,134]" width="1920" height="4" color="0x4A7A64FF" />
+      <Poster id="logo" translation="[46,23]" width="200" height="88" loadDisplayMode="scaleToFit" />
+      <Label id="title" translation="[272,26]" width="1180" color="0xFFFFFFFF">
+        <Font role="font" uri="font:BoldSystemFontFile" size="50" />
       </Label>
-      <Label id="liveTag" text="LIVE" translation="[1690,38]" width="170" horizAlign="right" color="0xE8C547FF">
-        <Font role="font" uri="font:BoldSystemFontFile" size="34" />
+      <Label id="sub" translation="[272,86]" width="1180" color="0xFFFFFFC8">
+        <Font role="font" uri="font:SystemFontFile" size="22" />
       </Label>
-      <Group id="stage" translation="[0,116]" />
-      <Rectangle id="flashBar" translation="[0,880]" width="1920" height="80" color="0xE8C547FF" visible="false" />
-      <Label id="flash" translation="[40,893]" width="1840" horizAlign="center" color="0x0A120EFF" visible="false">
+      <Label id="round" translation="[1300,48]" width="420" horizAlign="right" color="0xFFFFFFD8">
+        <Font role="font" uri="font:BoldSystemFontFile" size="28" />
+      </Label>
+      <Rectangle id="livePill" translation="[1744,44]" width="130" height="46" color="0xE8C547FF" />
+      <Rectangle id="liveDot" translation="[1762,61]" width="12" height="12" color="0xC8312BFF" />
+      <Label id="liveTag" text="LIVE" translation="[1780,52]" width="84" horizAlign="center" color="0x1A1A10FF">
+        <Font role="font" uri="font:BoldSystemFontFile" size="24" />
+      </Label>
+      <Group id="stage" translation="[0,138]" />
+      <Rectangle id="flashBar" translation="[0,906]" width="1920" height="90" color="0xE8C547FF" visible="false" />
+      <Label id="flash" translation="[40,924]" width="1840" horizAlign="center" color="0x1A1A10FF" visible="false">
         <Font role="font" uri="font:BoldSystemFontFile" size="42" />
       </Label>
-      <Rectangle id="tickerBar" translation="[0,1016]" width="1920" height="64" color="0x0D1A14FF" />
-      <ScrollingLabel id="ticker" translation="[60,1028]" maxWidth="1800" height="44" color="0xC9D6CCFF" repeatCount="-1">
-        <Font role="font" uri="font:SystemFontFile" size="30" />
-      </ScrollingLabel>
-      <Group id="take" visible="false">
-        <Rectangle width="1920" height="1080" color="0x0A120EF0" />
-        <Label id="takeHead" translation="[100,330]" width="1720" horizAlign="center" color="0xE8C547FF">
-          <Font role="font" uri="font:BoldSystemFontFile" size="150" />
+      <Rectangle id="tickerBar" translation="[0,996]" width="1920" height="84" color="0x020403FF" />
+      <Rectangle translation="[0,996]" width="1920" height="1" color="0xFFFFFF18" />
+      <Group id="pres" visible="false">
+        <Label text="PRESENTED BY" translation="[46,1027]" width="200" color="0xFFFFFF9E">
+          <Font role="font" uri="font:BoldSystemFontFile" size="18" />
         </Label>
-        <Label id="takeText" translation="[100,560]" width="1720" horizAlign="center" wrap="true" color="0xEEF3ECFF">
-          <Font role="font" uri="font:BoldSystemFontFile" size="64" />
+        <Rectangle translation="[236,1011]" width="260" height="54" color="0xFFFFFFFF" />
+        <Poster id="presLogo" translation="[246,1016]" width="240" height="44" loadDisplayMode="scaleToFit" />
+        <Label id="presName" translation="[236,1022]" width="260" horizAlign="center" color="0x1B1B1BFF">
+          <Font role="font" uri="font:BoldSystemFontFile" size="26" />
+        </Label>
+      </Group>
+      <ScrollingLabel id="ticker" translation="[530,1024]" maxWidth="900" height="40" color="0xF4F6F2E6" repeatCount="-1">
+        <Font role="font" uri="font:SystemFontFile" size="27" />
+      </ScrollingLabel>
+      <Label id="next" translation="[1460,1027]" width="414" horizAlign="right" color="0xFFFFFF9E">
+        <Font role="font" uri="font:SystemFontFile" size="22" />
+      </Label>
+      <Group id="take" visible="false">
+        <Rectangle id="takeBg" width="1920" height="1080" color="0x0A120EF5" />
+        <Label id="takeHead" translation="[100,300]" width="1720" horizAlign="center" color="0xE8C547FF">
+          <Font role="font" uri="font:BoldSystemFontFile" size="170" />
+        </Label>
+        <Label id="takeText" translation="[100,560]" width="1720" horizAlign="center" wrap="true" color="0xF4F6F2FF">
+          <Font role="font" uri="font:BoldSystemFontFile" size="72" />
         </Label>
       </Group>
     </Group>
 
-    <Label id="demoTag" text="DEMO · PRESS BACK TO CONNECT YOUR CLUB" translation="[1180,1030]" width="700" horizAlign="right" visible="false" color="0xE8C547FF">
+    <Label id="demoTag" text="DEMO · PRESS BACK TO CONNECT YOUR CLUB" translation="[46,952]" width="900" horizAlign="left" visible="false" color="0xE8C547FF">
       <Font role="font" uri="font:BoldSystemFontFile" size="22" />
     </Label>
     <Label id="offline" text="Reconnecting…" translation="[40,1030]" visible="false" color="0xC98B7FFF">

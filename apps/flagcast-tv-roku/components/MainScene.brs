@@ -54,9 +54,9 @@ end function
 ' what to do next: connected → now; else a code (hello) or keep waiting for it (wait)
 sub nextStep()
     if token() <> ""
-        call("now", { token: token(), today: today(), feed: 1 })
+        call("now", { token: token(), today: today(), feed: 2 })
     else if m.demo
-        call("demo", {})
+        call("demo", { look: 2 })
     else if m.pairing = invalid
         call("hello", { kind: "roku" })
     else
@@ -181,24 +181,77 @@ function colorOf(hex as Dynamic, fallback as String) as String
     return "0x" + UCase(h) + "FF"
 end function
 
-' ---- the board ----
+' ---- the board, in the web board's look (public/golf/board/) ----
+' colours are "0xRRGGBBAA"; the server sends the club's colour already darkened for white text (feed.color)
+function hexOf(c as Dynamic) as String
+    if c = invalid then return ""
+    h = c
+    if Left(h, 1) = "#" then h = Mid(h, 2)
+    if Len(h) <> 6 then return ""
+    return UCase(h)
+end function
+
+' a colour part way to another (t from 0 to 1), with an alpha ("FF")
+function mixHex(a as String, b as String, t as Float, alpha = "FF" as String) as String
+    out = "0x"
+    for i = 0 to 2
+        x = Val(Mid(a, i * 2 + 1, 2), 16)
+        y = Val(Mid(b, i * 2 + 1, 2), 16)
+        v = Int(x + (y - x) * t + 0.5)
+        hx = StrI(v, 16)
+        if Len(hx) < 2 then hx = "0" + hx
+        out = out + UCase(hx)
+    end for
+    return out + alpha
+end function
+
 sub showBoard(f as Object)
     only("board")
     m.feed = f
     m.accent = colorOf(f.accent, "0xE8C547FF")
+    c = hexOf(f.color)
+    if c = "" then c = hexOf(f.accent)
+    if c = "" then c = "1C4A37"
+    m.club = c
+    m.clubCol = "0x" + c + "FF"
+    m.top.findNode("topBar").color = m.clubCol
+    m.top.findNode("topLine").color = mixHex(c, "FFFFFF", 0.22)
+    plain = (f.bg <> invalid and f.bg = "black")
+    if plain then m.top.findNode("boardBg").color = "0x050605FF" else m.top.findNode("boardBg").color = mixHex(c, "050908", 0.8)
+    m.top.findNode("glow").visible = not plain
+    m.top.findNode("glow").color = "0x" + c + "40"
     lg = m.top.findNode("logo")
     if f.flagcast or f.logo = "" then lg.uri = "pkg:/images/wordmark.png" else lg.uri = absUrl(f.logo)
     m.top.findNode("title").text = UCase(f.title)
+    subt = ""
+    if f.sub <> invalid then subt = f.sub
+    m.top.findNode("sub").text = subt
+    rnd = ""
+    if f.round <> invalid then rnd = f.round
+    m.top.findNode("round").text = rnd
     tag = m.top.findNode("liveTag")
     if f.locked then tag.text = "FINAL" else tag.text = "LIVE"
-    tag.color = m.accent
-    m.top.findNode("ticker").text = f.ticker
-    m.top.findNode("tickerBar").visible = (f.ticker <> "")
-    m.top.findNode("ticker").visible = (f.ticker <> "")
+    m.top.findNode("liveDot").visible = not f.locked
+    ts = f.title_sponsor
+    m.top.findNode("pres").visible = (ts <> invalid)
+    tickX = 46
+    if ts <> invalid
+        tickX = 530
+        if ts.logo <> invalid and ts.logo <> ""
+            m.top.findNode("presLogo").uri = ts.logo
+            m.top.findNode("presName").text = ""
+        else
+            m.top.findNode("presLogo").uri = ""
+            m.top.findNode("presName").text = UCase(ts.name)
+        end if
+    end if
+    tk = m.top.findNode("ticker")
+    tk.translation = [tickX, 1024]
+    tk.maxWidth = 1430 - tickX
+    tk.text = f.ticker
     m.top.findNode("flash").text = f.flash
     m.top.findNode("flash").visible = (f.flash <> "")
     m.top.findNode("flashBar").visible = (f.flash <> "")
-    m.top.findNode("flashBar").color = m.accent
     showTake(f.take)
     ' new pages: keep the page on screen if it's still there (scores refresh in place), else start again
     key = ""
@@ -223,8 +276,9 @@ end sub
 sub showTake(t as Dynamic)
     g = m.top.findNode("take")
     if t = invalid then g.visible = false : return
-    if t.kind = "ace" then m.top.findNode("takeHead").text = "HOLE IN ONE!" else m.top.findNode("takeHead").text = ""
-    m.top.findNode("takeHead").color = m.accent
+    if t.kind = "ace" then m.top.findNode("takeHead").text = "HOLE IN ONE!" else m.top.findNode("takeHead").text = "ANNOUNCEMENT"
+    if t.kind = "ace" then m.top.findNode("takeHead").font.size = 170 else m.top.findNode("takeHead").font.size = 40
+    m.top.findNode("takeBg").color = mixHex(m.club, "040706", 0.6, "F8")
     m.top.findNode("takeText").text = t.text
     g.visible = true
 end sub
@@ -272,98 +326,438 @@ sub stopVideo()
     end if
 end sub
 
-' draw the current page in the stage (1920×900 under the header); fresh = a new page (else refresh scores in place)
+' what a page is called ("Next: Hole 7 camera")
+function pageName(p as Object) as String
+    if p.k = "lb"
+        if p.matches <> invalid then return "Matches"
+        if p.title <> invalid then return p.title
+        return "Leaderboard"
+    end if
+    if p.k = "cam"
+        if p.hole = 0 then return "Clubhouse camera"
+        return "Hole " + p.hole.ToStr() + " camera"
+    end if
+    if p.k = "sponsor" and p.name <> invalid then return p.name
+    names = { sponsors: "Sponsors", phone: "Live scores on your phone", contests: "Contests", skins: "Skins", fund: "Fundraising", schedule: "Today" }
+    if names[p.k] <> invalid then return names[p.k]
+    return ""
+end function
+
+' draw the current page in the stage (1920×858 under the top bar); fresh = a new page (else refresh scores in place)
 sub drawPage(fresh as Boolean)
     p = m.pages[m.idx]
+    nx = m.top.findNode("next")
+    if m.pages.Count() > 1 then nx.text = "Next: " + pageName(m.pages[(m.idx + 1) mod m.pages.Count()]) else nx.text = ""
     if p.k = "cam" and not fresh then return ' don't restart the video every 10 seconds
     stage = m.top.findNode("stage")
     stopVideo()
     stage.removeChildrenIndex(stage.getChildCount(), 0)
-    if p.k = "lb"
+    if p.k = "lb" and p.matches <> invalid
+        drawMatches(stage, p)
+    else if p.k = "lb"
         drawLeaderboard(stage, p)
     else if p.k = "cam"
-        v = stage.createChild("Video")
-        v.width = 1920
-        v.height = 900
-        v.enableUI = false
-        v.mute = true
-        c = CreateObject("roSGNode", "ContentNode")
-        c.url = p.url
-        c.streamFormat = "hls"
-        c.live = true
-        v.content = c
-        v.observeField("state", "onVideoState")
-        v.control = "play"
-        m.video = v
-        tag = "LIVE · HOLE " + p.hole.ToStr()
-        if p.label <> invalid and p.label <> "" then tag = "LIVE · " + UCase(p.label)
-        if p.pro <> invalid and p.pro <> "" then tag = "LIVE FROM THE PRO · " + Mid(tag, 8)
-        if p.par <> invalid and p.par > 0 and (p.label = invalid or p.label = "") then tag = tag + "   PAR " + p.par.ToStr()
-        bg = stage.createChild("Rectangle") : bg.translation = [30, 30] : bg.width = 1100 : bg.height = 60 : bg.color = "0xC6362BFF"
-        addLabel(stage, tag, 50, 38, 1080, 32, "0xFFFFFFFF", true)
-        if p.leader <> invalid and p.leader <> ""
-            lb = stage.createChild("Rectangle") : lb.translation = [30, 100] : lb.width = 900 : lb.height = 56 : lb.color = "0xE8C547FF"
-            addLabel(stage, "LEADER · " + p.leader, 50, 108, 880, 30, "0x1A1A10FF", true)
-        end if
+        drawCamera(stage, p)
     else if p.k = "sponsor"
-        addLabel(stage, "THANK YOU TO", 0, 160, 1920, 28, "0x8FA596FF", false, "center")
-        addSponsor(stage, p, 560, 260, 800, 360)
-        if p.line <> invalid and p.line <> "" then addLabel(stage, p.line, 100, 680, 1720, 38, "0xC9D6CCFF", false, "center")
+        addLabel(stage, "THANK YOU TO OUR SPONSOR", 0, 120, 1920, 30, "0xFFFFFF9E", true, "center")
+        rectBox(stage, 460, 200, 1000, 440, "0xFFFFFFFF")
+        addSponsor(stage, p, 520, 240, 880, 360, "0x1B1B1BFF")
+        if p.line <> invalid and p.line <> "" then addLabel(stage, p.line, 100, 690, 1720, 40, "0xF4F6F2FF", false, "center")
     else if p.k = "sponsors"
-        addLabel(stage, "THANKS TO OUR SPONSORS", 0, 80, 1920, 60, "0xEEF3ECFF", true, "center")
-        n = p.list.Count()
-        cols = 4
-        if n < 4 then cols = n
-        for i = 0 to n - 1
-            col = i mod cols
-            row = Int(i / cols)
-            w = Int(1720 / cols)
-            addSponsor(stage, p.list[i], 100 + col * w + 20, 240 + row * 200, w - 40, 160)
-        end for
+        drawSponsors(stage, p)
     else if p.k = "phone"
-        addLabel(stage, UCase(p.text), 0, 260, 1920, 84, "0xEEF3ECFF", true, "center")
-        addLabel(stage, "Open this on your phone. No app needed: the leaderboard, par 3 cameras and replays.", 200, 420, 1520, 36, "0xC9D6CCFF", false, "center")
-        addLabel(stage, Mid(p.url, 9), 0, 560, 1920, 64, m.accent, true, "center")
+        addLabel(stage, UCase(p.text), 0, 230, 1920, 96, "0xF4F6F2FF", true, "center")
+        addLabel(stage, "Open this on your phone. No app needed: the leaderboard, par 3 cameras and replays.", 200, 400, 1520, 36, "0xFFFFFF9E", false, "center")
+        addLabel(stage, Mid(p.url, 9), 0, 540, 1920, 72, "0xE8C547FF", true, "center")
+    else if p.k = "contests"
+        drawContests(stage, p)
+    else if p.k = "skins"
+        drawSkins(stage, p)
+    else if p.k = "fund"
+        lb = "RAISED TODAY"
+        if p.label <> invalid then lb = UCase(p.label)
+        addLabel(stage, lb, 0, 150, 1920, 34, "0xFFFFFF9E", true, "center")
+        addLabel(stage, p.amount, 0, 220, 1920, 200, "0xE8C547FF", true, "center")
+        if p.text <> invalid and p.text <> ""
+            rectBox(stage, 290, 490, 1340, 42, "0xFFFFFF1A")
+            pct = 0
+            if p.pct <> invalid then pct = p.pct
+            if pct > 0 then rectBox(stage, 290, 490, Int(1340 * pct / 100), 42, "0xE8C547FF")
+            addLabel(stage, p.text, 0, 570, 1920, 36, "0xF4F6F2FF", false, "center")
+        end if
+    else if p.k = "schedule"
+        title(stage, "TODAY", "", "")
+        y = 150
+        for each x in p.items
+            rectBox(stage, 46, y, 1828, 96, "0xFFFFFF13")
+            addLabel(stage, x.time, 84, y + 24, 260, 46, "0xE8C547FF", true)
+            addLabel(stage, x.what, 380, y + 24, 1460, 44, "0xF4F6F2FF", true)
+            y = y + 110
+            if y > 760 then exit for
+        end for
     else
         t = "Scores will show here once the first group is out."
         if p.text <> invalid then t = p.text
-        addLabel(stage, t, 0, 420, 1920, 40, "0x8FA596FF", false, "center")
+        addLabel(stage, t, 0, 400, 1920, 40, "0xFFFFFF9E", false, "center")
     end if
 end sub
 
-sub drawLeaderboard(stage as Object, p as Object)
-    addLabel(stage, UCase(p.sub), 60, 26, 1300, 24, "0x8FA596FF", false)
-    addLabel(stage, "LEADERBOARD", 60, 58, 1000, 68, "0xEEF3ECFF", true)
-    if p.sponsor <> invalid
-        addLabel(stage, "Presented by", 1290, 86, 220, 24, "0x8FA596FF", false)
-        addSponsor(stage, p.sponsor, 1520, 50, 340, 80)
-    else if p.pages > 1
-        addLabel(stage, "Page " + p.page.ToStr() + " of " + p.pages.ToStr(), 1500, 90, 360, 26, "0x8FA596FF", false, "right")
+' a page's title line: LEADERBOARD  FLIGHT A · NET            1 / 3
+sub title(stage as Object, t as String, kicker as String, right as String)
+    l = addLabel(stage, UCase(t), 46, 26, 1300, 74, "0xF4F6F2FF", true)
+    if kicker <> ""
+        w = l.boundingRect().width
+        if w = 0 then w = Len(t) * 40
+        addLabel(stage, UCase(kicker), 46 + w + 28, 60, 1000, 24, "0xFFFFFF9E", true)
     end if
+    if right <> "" then addLabel(stage, UCase(right), 1274, 60, 600, 24, "0xFFFFFF9E", true, "right")
+end sub
+
+sub rectBox(parent as Object, x as Integer, y as Integer, w as Integer, h as Integer, color as String)
+    r = parent.createChild("Rectangle")
+    r.translation = [x, y]
+    r.width = w
+    r.height = h
+    r.color = color
+end sub
+
+sub drawLeaderboard(stage as Object, p as Object)
+    right = ""
+    if p.sponsor = invalid and p.pages > 1 then right = p.page.ToStr() + " / " + p.pages.ToStr()
+    t = "LEADERBOARD"
+    if p.title <> invalid then t = p.title
+    title(stage, t, p.sub, right)
+    if p.sponsor <> invalid
+        addLabel(stage, "PRESENTED BY", 1214, 60, 260, 22, "0xFFFFFF9E", true, "right")
+        addSponsor(stage, p.sponsor, 1494, 34, 380, 70)
+    end if
+    w = 1828
+    if p.rail <> invalid then w = 1290
+    xs = 46 + w
     head = "TO PAR"
     if p.points = true then head = "POINTS"
-    addLabel(stage, "POS", 80, 160, 120, 22, "0x8FA596FF", false)
-    addLabel(stage, "TEAM", 200, 160, 900, 22, "0x8FA596FF", false)
-    addLabel(stage, head, 1460, 160, 200, 22, "0x8FA596FF", false, "right")
-    addLabel(stage, "THRU", 1680, 160, 160, 22, "0x8FA596FF", false, "right")
-    rule = stage.createChild("Rectangle") : rule.translation = [60, 196] : rule.width = 1800 : rule.height = 3 : rule.color = "0x1D3328FF"
+    addLabel(stage, "POS", 68, 128, 120, 19, "0xFFFFFF9E", true)
+    addLabel(stage, "TEAM", 168, 128, 600, 19, "0xFFFFFF9E", true)
+    addLabel(stage, head, xs - 290, 128, 160, 19, "0xFFFFFF9E", true, "right")
+    addLabel(stage, "THRU", xs - 120, 128, 100, 19, "0xFFFFFF9E", true, "right")
     rows = p.rows
     h = 66
-    if rows.Count() > 0 then h = Int(680 / rows.Count())
-    if h > 92 then h = 92
+    if rows.Count() > 0 then h = Int(690 / rows.Count())
+    if h > 104 then h = 104
     for i = 0 to rows.Count() - 1
         r = rows[i]
-        y = 200 + i * h
-        if i mod 2 = 1
-            band = stage.createChild("Rectangle") : band.translation = [60, y] : band.width = 1800 : band.height = h : band.color = "0x10201AFF"
+        y = 160 + i * h
+        lead = (r.lead = true)
+        if lead
+            rectBox(stage, 46, y, w, h - 6, mixHex(m.club, "FFFFFF", 0.1))
+            rectBox(stage, 46, y, 9, h - 6, "0xE8C547FF")
+        else if i mod 2 = 1
+            rectBox(stage, 46, y, w, h - 6, "0xFFFFFF13")
+        else
+            rectBox(stage, 46, y, w, h - 6, "0xFFFFFF0B")
         end if
-        ty = y + Int((h - 44) / 2)
-        addLabel(stage, r.pos, 80, ty + 4, 120, 32, "0x8FA596FF", false)
-        addLabel(stage, r.name, 200, ty, 1220, 40, "0xEEF3ECFF", true)
-        col = "0xEEF3ECFF"
+        ty = y + Int((h - 6 - 44) / 2)
+        pc = "0xFFFFFF9E"
+        if lead then pc = "0xE8C547FF"
+        addLabel(stage, r.pos, 68, ty, 100, 40, pc, true)
+        if r.sub <> ""
+            addLabel(stage, r.name, 168, ty - 10, w - 520, 36, "0xF4F6F2FF", true)
+            addLabel(stage, r.sub, 168, ty + 30, w - 520, 18, "0xFFFFFF9E", false)
+        else
+            addLabel(stage, r.name, 168, ty, w - 520, 38, "0xF4F6F2FF", true)
+        end if
+        col = "0xF4F6F2FF"
         if r.under = true then col = "0xFF6B5EFF"
-        addLabel(stage, r.score, 1460, ty - 2, 200, 44, col, true, "right")
-        addLabel(stage, r.thru, 1680, ty + 2, 160, 34, "0xC9D6CCFF", true, "right")
+        if lead and r.under = true
+            rectBox(stage, xs - 260, y + Int((h - 6 - 56) / 2), 130, 56, "0xFF6B5EFF")
+            col = "0xFFFFFFFF"
+        end if
+        addLabel(stage, r.score, xs - 290, ty - 2, 160, 46, col, true, "right")
+        addLabel(stage, r.thru, xs - 120, ty, 100, 38, "0xF4F6F2D8", true, "right")
+    end for
+    if p.rail <> invalid then drawRail(stage, p.rail, 1374, 120)
+end sub
+
+' a dark card with a small capital heading
+sub card(stage as Object, x as Integer, y as Integer, w as Integer, h as Integer, head as String, side as String)
+    rectBox(stage, x, y, w, h, "0xFFFFFF11")
+    if head <> "" then addLabel(stage, UCase(head), x + 24, y + 18, w - 48, 18, "0xFFFFFF9E", true)
+    if side <> "" then addLabel(stage, UCase(side), x + 24, y + 18, w - 48, 18, "0xFFFFFF9E", true, "right")
+end sub
+
+sub stats(stage as Object, x as Integer, y as Integer, w as Integer, items as Object, size as Integer)
+    n = items.Count()
+    cw = Int(w / n)
+    for i = 0 to n - 1
+        addLabel(stage, items[i][1].ToStr(), x + i * cw, y, cw, size, "0xF4F6F2FF", true, "center")
+        addLabel(stage, UCase(items[i][0]), x + i * cw, y + size + 10, cw, 16, "0xFFFFFF9E", false, "center")
+    end for
+end sub
+
+' the leaderboard's side column: the field's numbers and the contests' leaders
+sub drawRail(stage as Object, rail as Object, x as Integer, y as Integer)
+    card(stage, x, y, 500, 170, "The field today", "")
+    stats(stage, x + 10, y + 56, 480, [["Aces", rail.aces], ["Eagles", rail.eagles], ["Birdies", rail.birdies]], 58)
+    y = y + 190
+    for each c in rail.contests
+        card(stage, x, y, 500, 190, c.label, "Hole " + c.hole.ToStr())
+        addLabel(stage, c.name, x + 24, y + 56, 452, 44, "0xF4F6F2FF", true)
+        addLabel(stage, c.dist, x + 24, y + 112, 452, 42, "0xE8C547FF", true)
+        y = y + 210
+    end for
+end sub
+
+' match play: the cup score as the headline, then wide match bars coloured by who's up
+sub drawMatches(stage as Object, p as Object)
+    y = 26
+    if p.cup <> invalid
+        c = p.cup
+        rectBox(stage, 46, 20, 1828, 150, "0xFFFFFF11")
+        addLabel(stage, UCase(c.a) + "  " + c.A, 60, 50, 610, 90, "0xFF8A80FF", true, "right")
+        rectBox(stage, 690, 78, 540, 22, "0x2F62C4FF")
+        rectBox(stage, 690, 78, Int(540 * c.share), 22, "0xC8312BFF")
+        rectBox(stage, 958, 66, 4, 46, "0xFFFFFFFF")
+        addLabel(stage, c.note, 640, 120, 640, 20, "0xFFFFFF9E", false, "center")
+        addLabel(stage, c.B + "  " + UCase(c.b), 1250, 50, 610, 90, "0x8FB4FFFF", true)
+        y = 190
+    else
+        title(stage, "MATCHES", p.sub, "")
+        y = 130
+    end if
+    list = p.matches
+    rows = Int((list.Count() + 1) / 2)
+    if rows < 1 then rows = 1
+    h = Int((840 - y) / rows)
+    if h > 116 then h = 116
+    for i = 0 to list.Count() - 1
+        mt = list[i]
+        x = 46 + (i mod 2) * 929
+        yy = y + Int(i / 2) * h
+        bh = h - 12
+        rectBox(stage, x, yy, 899, bh, "0xFFFFFF13")
+        sc = "0xFFFFFF1F"
+        ink = "0xFFFFFFFF"
+        if mt.col = "A" then sc = "0xC8312BFF"
+        if mt.col = "B" then sc = "0x2F62C4FF"
+        if mt.col = "ld" then sc = "0xE8C547FF" : ink = "0x1A1A10FF"
+        if mt.done then rectBox(stage, x + 359, yy, 180, bh, "0xFFFFFFFF")
+        if mt.done then rectBox(stage, x + 364, yy + 5, 170, bh - 10, sc) else rectBox(stage, x + 359, yy, 180, bh, sc)
+        addLabel(stage, mt.text, x + 359, yy + Int(bh / 2) - 34, 180, 44, ink, true, "center")
+        addLabel(stage, UCase(mt.small), x + 359, yy + Int(bh / 2) + 12, 180, 15, ink, false, "center")
+        ca = "0xF4F6F2FF"
+        cb = "0xF4F6F2FF"
+        if mt.lo = "a" then ca = "0xFFFFFF9E"
+        if mt.lo = "b" then cb = "0xFFFFFF9E"
+        addLabel(stage, mt.a, x + 20, yy + Int(bh / 2) - 18, 330, 30, ca, true)
+        addLabel(stage, mt.b, x + 549, yy + Int(bh / 2) - 18, 330, 30, cb, true, "right")
+    end for
+end sub
+
+' a camera full screen: the picture, a lower third in the club's colour, the hole's contests floating at the right
+sub drawCamera(stage as Object, p as Object)
+    v = stage.createChild("Video")
+    v.width = 1920
+    v.height = 858
+    v.enableUI = false
+    v.mute = true
+    c = CreateObject("roSGNode", "ContentNode")
+    c.url = p.url
+    c.streamFormat = "hls"
+    c.live = true
+    v.content = c
+    v.observeField("state", "onVideoState")
+    v.control = "play"
+    m.video = v
+    tag = "LIVE · HOLE " + p.hole.ToStr()
+    if p.hole = 0 then tag = "LIVE · CLUBHOUSE"
+    if p.pro <> invalid and p.pro <> "" then tag = "LIVE FROM THE PRO · " + Mid(tag, 8)
+    rectBox(stage, 46, 28, 30 + Len(tag) * 15, 50, "0xC8312BFF")
+    addLabel(stage, tag, 62, 38, 900, 24, "0xFFFFFFFF", true)
+    if p.sponsor <> invalid
+        rectBox(stage, 46, 90, 400, 60, "0x00000099")
+        addLabel(stage, "CAM BY", 60, 108, 120, 18, "0xFFFFFFFF", true)
+        addSponsor(stage, p.sponsor, 170, 96, 260, 48)
+    end if
+    ' the lower third
+    t = "HOLE " + p.hole.ToStr()
+    if p.label <> invalid and p.label <> "" then t = UCase(p.label)
+    facts = ""
+    if p.facts <> invalid then facts = p.facts
+    if facts = "" and p.par <> invalid and p.par > 0 then facts = "Par " + p.par.ToStr()
+    lw = 120 + Len(t) * 40
+    if lw > 1000 then lw = 1000
+    if lw < 420 then lw = 420
+    rectBox(stage, 46, 680, lw, 140, m.clubCol)
+    rectBox(stage, 46, 680, 12, 140, "0xE8C547FF")
+    addLabel(stage, t, 92, 694, lw - 70, 78, "0xFFFFFFFF", true)
+    addLabel(stage, facts, 92, 778, lw - 70, 25, "0xFFFFFFE0", false)
+    if p.hole_sponsor <> invalid
+        rectBox(stage, 46 + lw, 680, 380, 140, "0xFFFFFFFF")
+        addLabel(stage, "PRESENTED BY", 46 + lw + 30, 700, 320, 17, "0x1B1B1B99", true)
+        addSponsor(stage, p.hole_sponsor, 46 + lw + 30, 730, 320, 70, "0x1B1B1BFF")
+    else if (p.contests = invalid or p.contests.Count() = 0) and p.leader <> invalid and p.leader <> ""
+        rectBox(stage, 46 + lw, 680, 560, 140, "0xFFFFFFFF")
+        addLabel(stage, "LEADER", 46 + lw + 30, 700, 500, 17, "0x1B1B1B99", true)
+        addLabel(stage, UCase(p.leader), 46 + lw + 30, 732, 500, 40, "0x1B1B1BFF", true)
+    end if
+    ' the floating side: the hole's contests and numbers
+    y = 28
+    if p.contests <> invalid
+        for each ct in p.contests
+            n = ct.top.Count()
+            ch = 150 + (n - 1) * 46
+            if n = 0 then ch = 130
+            rectBox(stage, 1374, y, 500, ch, "0x060C0ABD")
+            addLabel(stage, UCase(ct.label), 1398, y + 18, 452, 18, "0xFFFFFF9E", true)
+            addLabel(stage, "HOLE " + ct.hole.ToStr(), 1398, y + 18, 452, 18, "0xFFFFFF9E", true, "right")
+            if n > 0
+                addLabel(stage, ct.top[0].name, 1398, y + 52, 300, 46, "0xF4F6F2FF", true)
+                addLabel(stage, ct.top[0].dist, 1398, y + 52, 452, 46, "0xE8C547FF", true, "right")
+                for i = 1 to n - 1
+                    addLabel(stage, (i + 1).ToStr() + " · " + ct.top[i].name, 1398, y + 70 + i * 46, 340, 24, "0xF4F6F2FF", false)
+                    addLabel(stage, ct.top[i].dist, 1398, y + 70 + i * 46, 452, 26, "0xF4F6F2FF", true, "right")
+                end for
+            else
+                addLabel(stage, "No one yet", 1398, y + 56, 452, 40, "0xFFFFFF9E", true)
+            end if
+            y = y + ch + 18
+        end for
+    end if
+    if p.stats <> invalid and y < 560
+        rectBox(stage, 1374, y, 500, 160, "0x060C0ABD")
+        addLabel(stage, "THIS HOLE TODAY", 1398, y + 18, 452, 18, "0xFFFFFF9E", true)
+        stats(stage, 1384, y + 52, 480, [["Aces", p.stats.aces], ["Birdies", p.stats.birdies], ["Pars", p.stats.pars], ["Over", p.stats.over]], 50)
+    end if
+end sub
+
+' contests: a card each, the leader's name and distance big
+sub drawContests(stage as Object, p as Object)
+    right = ""
+    if p.own = true then right = "Points only, no wagering"
+    title(stage, "CONTESTS", "On the board now", right)
+    cards = p.cards
+    n = cards.Count()
+    if n = 0 then return
+    cols = n
+    if n > 4 then cols = Int((n + 1) / 2)
+    rowsN = Int((n + cols - 1) / cols)
+    gap = 30
+    w = Int((1828 - (cols - 1) * gap) / cols)
+    h = Int((680 - (rowsN - 1) * gap) / rowsN)
+    for i = 0 to n - 1
+        c = cards[i]
+        x = 46 + (i mod cols) * (w + gap)
+        y = 130 + Int(i / cols) * (h + gap)
+        rectBox(stage, x, y, w, h, "0xFFFFFF11")
+        rectBox(stage, x, y, w, 76, mixHex(m.club, "FFFFFF", 0.1))
+        rectBox(stage, x, y + 76, w, 6, "0xE8C547FF")
+        addLabel(stage, UCase(c.label), x + 24, y + 18, w - 48, 36, "0xFFFFFFFF", true)
+        hl = "Hole " + c.hole.ToStr()
+        if c.par > 0 then hl = hl + " · par " + c.par.ToStr()
+        if w > 500 then addLabel(stage, hl, x + 24, y + 28, w - 48, 20, "0xFFFFFFD8", true, "right")
+        if c.top.Count() > 0
+            addLabel(stage, "LEADER", x + 24, y + 104, w - 48, 17, "0xFFFFFF9E", true)
+            addLabel(stage, c.top[0].name, x + 24, y + 132, w - 48, 48, "0xF4F6F2FF", true)
+            addLabel(stage, c.top[0].dist, x + 24, y + 192, w - 48, 66, "0xE8C547FF", true)
+            for k = 1 to c.top.Count() - 1
+                yy = y + 270 + (k - 1) * 46
+                if yy + 40 < y + h
+                    rectBox(stage, x + 24, yy, w - 48, 1, "0xFFFFFF18")
+                    addLabel(stage, (k + 1).ToStr() + " · " + c.top[k].name, x + 24, yy + 8, w - 200, 24, "0xF4F6F2FF", false)
+                    addLabel(stage, c.top[k].dist, x + 24, yy + 6, w - 48, 28, "0xF4F6F2FF", true, "right")
+                end if
+            end for
+        else
+            addLabel(stage, "No one on the board yet", x + 24, y + 120, w - 48, 34, "0xFFFFFF9E", true)
+        end if
+        note = c.prize
+        if c.sponsor <> "" then if note <> "" then note = note + " · " + c.sponsor else note = c.sponsor
+        if note <> "" and h > 420 then addLabel(stage, note, x + 24, y + h - 44, w - 48, 20, "0xFFFFFF9E", false)
+    end for
+end sub
+
+' skins: the holes as a scorecard, the carry and most skins beside them
+sub drawSkins(stage as Object, p as Object)
+    title(stage, "SKINS", "Gross", "")
+    holes = p.holes
+    rowsN = Int((holes.Count() + 8) / 9)
+    if rowsN < 1 then rowsN = 1
+    cw = Int((1310 - 8 * 15) / 9)
+    ch = Int((690 - (rowsN - 1) * 15) / rowsN)
+    for i = 0 to holes.Count() - 1
+        hh = holes[i]
+        x = 46 + (i mod 9) * (cw + 15)
+        y = 130 + Int(i / 9) * (ch + 15)
+        nc = "0xFFFFFF9E"
+        if hh.state = "won"
+            rectBox(stage, x, y, cw, ch, mixHex(m.club, "FFFFFF", 0.1))
+            rectBox(stage, x, y + ch - 8, cw, 8, "0xE8C547FF")
+            nc = "0xF4F6F2FF"
+        else if hh.state = "tied"
+            rectBox(stage, x, y, cw, ch, "0xFFFFFF0B")
+            addLabel(stage, "↷", x, y + 6, cw - 10, 26, "0xE8C547FF", true, "right")
+            nc = "0xF4F6F2FF"
+        else
+            rectBox(stage, x, y, cw, ch, "0xFFFFFF06")
+        end if
+        addLabel(stage, hh.n.ToStr(), x, y + Int(ch / 2) - 50, cw, 50, nc, true, "center")
+        tl = addLabel(stage, hh.text, x + 6, y + Int(ch / 2) + 10, cw - 12, 18, nc, hh.state = "won", "center")
+        tl.wrap = true
+        tl.maxLines = 3
+    end for
+    y = 130
+    if p.carry <> invalid and p.carry > 1
+        card(stage, 1394, y, 480, 250, "Carrying over", "")
+        addLabel(stage, p.carry.ToStr(), 1418, y + 50, 440, 130, "0xE8C547FF", true)
+        addLabel(stage, "skins on the next win", 1418, y + 196, 440, 28, "0xF4F6F2FF", false)
+        y = y + 270
+    end if
+    card(stage, 1394, y, 480, 820 - y, "Most skins", "")
+    if p.most = invalid or p.most.Count() = 0
+        addLabel(stage, "No skins won yet", 1418, y + 58, 440, 26, "0xF4F6F2FF", false)
+    else
+        yy = y + 58
+        for each s in p.most
+            addLabel(stage, s.name, 1418, yy, 360, 26, "0xF4F6F2FF", false)
+            addLabel(stage, s.n.ToStr(), 1418, yy - 2, 432, 30, "0xF4F6F2FF", true, "right")
+            yy = yy + 48
+        end for
+    end if
+end sub
+
+' a wall of white tiles, the title sponsor across the top
+sub drawSponsors(stage as Object, p as Object)
+    title(stage, "THANK YOU TO OUR SPONSORS", "", "")
+    titles = []
+    rest = []
+    for each s in p.list
+        if s.title = true then titles.Push(s) else rest.Push(s)
+    end for
+    y = 130
+    for each s in titles
+        rectBox(stage, 46, y, 1828, 250, "0xFFFFFFFF")
+        addSponsor(stage, s, 146, y + 30, 1628, 170, "0x1B1B1BFF")
+        if s.spot <> invalid then addLabel(stage, UCase(s.spot), 46, y + 214, 1828, 17, "0x777777FF", true, "center")
+        y = y + 276
+        if y > 600 then exit for
+    end for
+    n = rest.Count()
+    if n = 0 then return
+    cols = 4
+    if n <= 4 then cols = n
+    if cols < 2 then cols = 2
+    if n > 8 then cols = 5
+    rowsN = Int((n + cols - 1) / cols)
+    gap = 26
+    w = Int((1828 - (cols - 1) * gap) / cols)
+    h = Int((830 - y - (rowsN - 1) * gap) / rowsN)
+    for i = 0 to n - 1
+        s = rest[i]
+        x = 46 + (i mod cols) * (w + gap)
+        yy = y + Int(i / cols) * (h + gap)
+        rectBox(stage, x, yy, w, h, "0xFFFFFFFF")
+        addSponsor(stage, s, x + 20, yy + 16, w - 40, h - 56, "0x1B1B1BFF")
+        if s.spot <> invalid then addLabel(stage, UCase(s.spot), x, yy + h - 34, w, 16, "0x777777FF", true, "center")
     end for
 end sub
 
@@ -381,7 +775,7 @@ function addLabel(parent as Object, text as String, x as Integer, y as Integer, 
     return l
 end function
 
-sub addSponsor(parent as Object, s as Object, x as Integer, y as Integer, w as Integer, h as Integer)
+sub addSponsor(parent as Object, s as Object, x as Integer, y as Integer, w as Integer, h as Integer, ink = "0xF4F6F2FF" as String)
     if s.logo <> invalid and s.logo <> ""
         po = parent.createChild("Poster")
         po.translation = [x, y]
@@ -390,7 +784,9 @@ sub addSponsor(parent as Object, s as Object, x as Integer, y as Integer, w as I
         po.loadDisplayMode = "scaleToFit"
         po.uri = s.logo
     else
-        addLabel(parent, s.name, x, y + Int(h / 2) - 26, w, 48, "0xEEF3ECFF", true, "center")
+        size = Int(h * 0.42)
+        if size > 110 then size = 110
+        addLabel(parent, UCase(s.name), x, y + Int(h / 2) - Int(size / 2) - 4, w, size, ink, true, "center")
     end if
 end sub
 

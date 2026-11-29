@@ -18,9 +18,25 @@ struct Now: Decodable {
     var feed: Feed?
 }
 
-struct Sponsor: Decodable, Hashable { var name: String; var line: String?; var logo: String }
+struct Sponsor: Decodable, Hashable { var name: String; var line: String?; var logo: String; var spot: String?; var title: Bool? }
 
-struct Row: Decodable, Hashable { var pos: String; var name: String; var sub: String; var score: String; var under: Bool; var thru: String }
+struct Row: Decodable, Hashable { var pos: String; var name: String; var sub: String; var score: String; var under: Bool; var thru: String; var lead: Bool? }
+
+// the new look (feed 2): the leaderboard's side column, match play, a hole's contests and numbers, skins, fund, schedule
+struct Rail: Decodable, Hashable {
+    struct Lead: Decodable, Hashable { var label: String; var hole: Int; var name: String; var dist: String }
+    var aces: Int; var eagles: Int; var birdies: Int; var contests: [Lead]
+}
+struct Cup: Decodable, Hashable { var a: String; var b: String; var A: String; var B: String; var share: Double; var note: String }
+struct Match: Decodable, Hashable { var a: String; var b: String; var text: String; var small: String; var col: String; var done: Bool; var lo: String }
+struct HoleStats: Decodable, Hashable { var aces: Int; var birdies: Int; var pars: Int; var over: Int }
+struct Contest: Decodable, Hashable {
+    struct Entry: Decodable, Hashable { var name: String; var dist: String }
+    var label: String; var hole: Int; var par: Int; var top: [Entry]; var prize: String; var sponsor: String
+}
+struct SkinHole: Decodable, Hashable { var n: Int; var state: String; var text: String }
+struct SkinCount: Decodable, Hashable { var name: String; var n: Int }
+struct Item: Decodable, Hashable { var time: String; var what: String }
 
 struct Page: Decodable, Identifiable {
     var k: String
@@ -33,6 +49,13 @@ struct Page: Decodable, Identifiable {
     var label: String?; var pro: String?; var leader: String?
     // sponsor(s), phone, empty
     var sponsor: Sponsor?; var name: String?; var line: String?; var logo: String?; var list: [Sponsor]?; var text: String?
+    // feed 2
+    var rail: Rail?; var cup: Cup?; var matches: [Match]?
+    var facts: String?; var stats: HoleStats?; var contests: [Contest]?; var hole_sponsor: Sponsor?
+    var cards: [Contest]?; var own: Bool?
+    var holes: [SkinHole]?; var carry: Int?; var most: [SkinCount]?
+    var amount: String?; var pct: Int?
+    var items: [Item]?
     /// a stable id so a page that's still on screen isn't rebuilt when new scores come in
     var id: String { "\(k)|\(sub ?? "")|\(page ?? 0)|\(hole ?? 0)|\(name ?? "")" }
 }
@@ -49,6 +72,8 @@ struct Feed: Decodable {
     var locked: Bool
     var take: Take?
     var pages: [Page]
+    // feed 2: the top bar's colour, the line under the title, the round, the background, the title sponsor
+    var color: String?; var sub: String?; var round: String?; var bg: String?; var title_sponsor: Sponsor?
 }
 
 enum ServerError: LocalizedError {

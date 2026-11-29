@@ -59,3 +59,25 @@ test('nothing to show yet', () => {
   const S = base(); S.teams = []; S.scores = {}; S.sponsors = []; S.cams = {};
   assert.deepEqual(tvFeed(S, 'x').pages.map((p) => p.k), ['empty']);
 });
+
+test('look 2 (the new TV look): leader, side column, more pages, club colour; look 1 stays as it was', () => {
+  const S = base();
+  S.screens.skins = true; S.contests = [{ id: 'c1', kind: 'ld', hole: 1, entries: [{ name: 'Morgan', dist: 287 }] }];
+  S.brand.accent = '#a3e635'; S.club = 'Oak Hollow'; S.sponsors.push({ id: 's2', name: 'Bank', spot: 'title', holes: [] });
+  const f = tvFeed(S, 'tv1', 'https://flagcast.app', 2);
+  assert.equal(f.pages[0].rows[0].lead, true);
+  assert.equal(f.pages[0].rows[1].lead, false);
+  assert.equal(f.pages[0].rail.contests[0].name, 'Morgan');
+  const kinds = f.pages.map((p) => p.k);
+  assert.ok(kinds.includes('contests') && kinds.includes('skins'));
+  assert.equal(f.pages.find((p) => p.k === 'sponsors').list[0].title, true);
+  assert.match(f.color, /^#[0-9a-f]{6}$/); assert.notEqual(f.color, '#a3e635'); // bright green darkened for white text
+  assert.equal(f.sub, 'Oak Hollow · ' + f.sub.split(' · ').slice(1).join(' · '));
+  assert.equal(f.bg, 'club');
+  S.screens.side = false; S.screens.bg = 'black';
+  const g = tvFeed(S, 'tv1', 'https://flagcast.app', 2);
+  assert.equal(g.pages[0].rail, undefined); assert.equal(g.bg, 'black');
+  const old = tvFeed(S, 'tv1');
+  assert.ok(!old.pages.some((p) => ['contests', 'skins'].includes(p.k)));
+  assert.equal(old.pages[0].rows[0].lead, undefined); assert.equal(old.color, undefined);
+});

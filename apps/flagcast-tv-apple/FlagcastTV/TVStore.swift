@@ -43,7 +43,7 @@ final class TVStore {
     // ---- "Watch a demo" ----
     private func showDemo() async {
         do {
-            let n: Now = try await Server.post("demo", [:])
+            let n: Now = try await Server.post("demo", ["look": 2])
             guard demo else { return }
             now = n; offline = false
             screen = n.feed != nil ? .live : .pairing
@@ -79,7 +79,7 @@ final class TVStore {
     // ---- connected ----
     private func check(_ t: String) async {
         do {
-            let n: Now = try await Server.post("now", ["token": t, "today": Self.today, "feed": 1])
+            let n: Now = try await Server.post("now", ["token": t, "today": Self.today, "feed": 2])
             now = n; offline = false; problem = nil
             screen = n.event != nil && n.feed != nil ? .live : .idle
             await sleep(n.event != nil ? 10 : max(30, n.check ?? 60))  // fresh scores every 10 seconds on the day
