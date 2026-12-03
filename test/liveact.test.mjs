@@ -85,3 +85,23 @@ test('Apple push: ES256 token and liveactivity headers; a dead token is reported
   const gone = await sendLive(env, 'ab'.repeat(32), 'prod', { aps: {} }, 5, async () => new Response(JSON.stringify({ reason: 'Unregistered' }), { status: 410 }));
   assert.equal(gone, 'gone');
 });
+
+// a casual round (round.js) has no desk to make the results final: its card ends when the group has scored every hole,
+// or its day is over, and goes from the lock screen after 30 minutes
+import { test as test2 } from 'node:test';
+import assert2 from 'node:assert/strict';
+import { liveCard as card2, livePayload as payload2 } from '../liveact.js';
+test2('a casual round’s live card ends when every hole is scored, or the day is over', () => {
+  const holes = Array.from({ length: 18 }, (_, i) => ({ n: i + 1, par: 4, yds: 400, hcp: i + 1 }));
+  const day = Date.UTC(2026, 11, 3), noon = day + 17 * 3600000;
+  const ev = { casual: true, date: '2026-12-03', format: { type: 'stroke', count: 1, allowance: 100, show: 'net' }, course: { holes, tees: [] },
+    teams: [{ id: 'g1', name: '', start: 1, players: [{ id: 'a', name: 'Matt', hcp: 0 }, { id: 'b', name: 'Dave', hcp: 0 }] }] };
+  const part = { g1: { a: Array(18).fill(4).map((v, i) => (i < 17 ? v : null)), b: Array(18).fill(5) } };
+  assert2.equal(card2(ev, part, 'g1', '', noon).final, false);
+  const all = { g1: { a: Array(18).fill(4), b: Array(18).fill(5) } };
+  assert2.equal(card2(ev, all, 'g1', '', noon).final, true);
+  assert2.equal(card2(ev, part, 'g1', '', day + 40 * 3600000).final, true, 'next day');
+  assert2.equal(card2({ ...ev, casual: false }, all, 'g1', '', noon).final, false, 'a tournament waits for the desk');
+  const p = payload2(card2(ev, all, 'g1', '', noon), { now: noon, dismiss: 1800 });
+  assert2.equal(p.aps.event, 'end'); assert2.equal(p.aps['dismissal-date'] - p.aps.timestamp, 1800);
+});

@@ -10,6 +10,7 @@
 // and optionally APNS_TEAM_ID (default C8KXPB4QNA). Without APNS_KEY nothing is sent and the app still shows the
 // card, updated whenever the app is open.
 import { leaderboard, fmtPar, playHoles, groupInfo, teamBall, matches, matchFor } from './public/golf/core.js';
+import { trackingOn } from './public/golf/gps.js';
 
 export const LIVE_TOPIC = 'app.flagcast.golf.push-type.liveactivity';
 export const LIVE_MAX = 400; // tokens kept per tournament
@@ -44,6 +45,9 @@ export function liveCard(ev, scores, teamId, player = '', now = Date.now(), boar
   const hh = ev.course?.holes?.[hole - 1] || {};
   const lead = lb.find((l) => l.played);
   const msg = cardMessage(ev, teamId, player, now);
+  // the card ends when the results are final; a casual round (round.js) has no desk to make them final, so it ends
+  // when the group has scored every hole, or its day is over
+  const final = !!ev.locked || (!!ev.casual && (played === order.length || !trackingOn(ev, now)));
   const raw = best && best.played ? best.score : null;
   // match play: the card shows the team's match ("2 UP", "WON 3&2") and who they're playing, not a to-par score
   const m = ev.format?.type === 'match' ? matches(ev, scores).find((r) => r.a === teamId || r.b === teamId) : null;
@@ -52,7 +56,7 @@ export function liveCard(ev, scores, teamId, player = '', now = Date.now(), boar
     const c = { team: gi.name || teamName(team), score: m.started ? f.text : '—', tone: ['up', 'won'].includes(f.state) ? -1 : ['down', 'lost'].includes(f.state) ? 1 : 0,
       thru: m.thru || '—', pos: '—', of: 0, hole, par: hh.par || 4, yds: hh.yds || 0, played, holes: order.length,
       leader: opp ? `v ${opp.name || teamName(opp)}` : '',
-      msg: msg ? msg.text : '', from: msg ? msg.from : '', msgAt: msg ? msg.at : 0, final: !!ev.locked, at: now };
+      msg: msg ? msg.text : '', from: msg ? msg.from : '', msgAt: msg ? msg.at : 0, final, at: now };
     return c;
   }
   return {
@@ -67,7 +71,7 @@ export function liveCard(ev, scores, teamId, player = '', now = Date.now(), boar
     played, holes: order.length,
     leader: lead && lead.teamId !== teamId ? `${lead.name} ${fmtPar(lead.score, stab)}` : lead ? 'You lead' : '',
     msg: msg ? msg.text : '', from: msg ? msg.from : '', msgAt: msg ? msg.at : 0,
-    final: !!ev.locked, // the results are final: the card ends (it stays on the lock screen a few hours)
+    final, // the results are final (or a casual round is over): the card ends (it stays on the lock screen a while)
     at: now,
   };
 }
@@ -92,11 +96,12 @@ export async function apnsJWT(env, now = Date.now()) {
   return jwt;
 }
 
-// the push for one card: event 'update', or 'end' once the results are final (it stays on the lock screen 4 hours)
-export function livePayload(card, { alert = false, now = Date.now() } = {}) {
+// the push for one card: event 'update', or 'end' once the results are final (it stays on the lock screen 4 hours, or
+// `dismiss` seconds: a casual round's goes after 30 minutes)
+export function livePayload(card, { alert = false, now = Date.now(), dismiss = 4 * 3600 } = {}) {
   const secs = Math.floor(now / 1000);
   const aps = { timestamp: secs, event: card.final ? 'end' : 'update', 'content-state': card, 'stale-date': secs + 3 * 3600 };
-  if (card.final) aps['dismissal-date'] = secs + 4 * 3600;
+  if (card.final) aps['dismissal-date'] = secs + dismiss;
   if (alert && card.msg) aps.alert = { title: `From ${card.from || 'the pro shop'}`, body: card.msg, sound: 'default' };
   return { aps };
 }

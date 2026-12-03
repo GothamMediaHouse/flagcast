@@ -627,7 +627,7 @@ export class GolfEvent extends DurableObject {
           if (!card) { delete la[token]; dirty = true; return; }
           const key = cardKey(card); if (key === x.last) return;
           const loud = !!card.msg && card.msgAt > (x.msgAt || 0);
-          const r = await sendLive(this.env, token, x.env, livePayload(card, { alert: loud, now }), loud || card.final ? 10 : 5);
+          const r = await sendLive(this.env, token, x.env, livePayload(card, { alert: loud, now, ...(ev.casual ? { dismiss: 1800 } : {}) }), loud || card.final ? 10 : 5);
           if (r === 'gone' || (r === 'ok' && card.final)) { delete la[token]; dirty = true; return; }
           if (r === 'ok') { x.last = key; if (loud) x.msgAt = card.msgAt; dirty = true; }
         }));

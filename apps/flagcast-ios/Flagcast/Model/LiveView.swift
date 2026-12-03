@@ -69,8 +69,10 @@ final class LiveView {
     private func end(_ a: Activity<FlagcastLiveAttributes>, _ card: LiveCard?, _ m: ScorecardModel?) {
         watching.remove(a.id); lastKey[a.id] = nil
         let at = a.attributes
+        // a casual round's card goes after 30 minutes, a tournament's after 4 hours (time to look at the result)
+        let keep: TimeInterval = m?.state?.casual == true ? 1800 : 4 * 3600
         Task {
-            if let card { await a.end(ActivityContent(state: card, staleDate: nil), dismissalPolicy: .after(Date().addingTimeInterval(4 * 3600))) }
+            if let card { await a.end(ActivityContent(state: card, staleDate: nil), dismissalPolicy: .after(Date().addingTimeInterval(keep))) }
             else { await a.end(nil, dismissalPolicy: .immediate) }
             Self.forgetToken(at)
         }
@@ -124,7 +126,8 @@ final class LiveView {
                         thru: best?.thru ?? "—", pos: (best?.pos.isEmpty ?? true) ? "—" : best!.pos, of: lb.count,
                         hole: hole, par: hh?.par ?? 4, yds: hh?.yds ?? 0, played: played, holes: order.count,
                         leader: leader, msg: msg?.text ?? "", from: msg.map { $0.from ?? "Pro shop" } ?? "", msgAt: msg?.at ?? 0,
-                        final: s.locked, at: ms.rounded())
+                        // a casual round has no desk to make the results final: it ends when every hole is scored, or its day is over
+                        final: s.locked || (s.casual && (played == order.count || !Geo.trackingOn(s))), at: ms.rounded())
     }
 
     private static func hex(_ s: String) -> String { s.range(of: #"^#[0-9a-fA-F]{6}$"#, options: .regularExpression) != nil ? s : "" }
