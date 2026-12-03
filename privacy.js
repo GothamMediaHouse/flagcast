@@ -3,6 +3,7 @@
 //   camera recordings          KEEP_DAYS (stream.js: Cloudflare deletes them, the tidy catches any it missed)
 //   emails, GHIN, pace times   PERSONAL_DAYS after the tournament
 //   the whole tournament       KEEP_DAYS_ALL after it (not Demo ones), or HIDDEN_DAYS after a club deletes (hides) it
+//   a casual round             CASUAL_DAYS after it (a group's own round from the player app, round.js)
 // Junior events (desk op 'privacy' { junior }) turn off the course map's other groups for golfers, Save your shot, notes
 // between groups and invite emails. A team on ev.nocam asked to stay off camera: its golfers can't save shots and its clips go.
 // No Worker-only imports: test/privacy.test.mjs runs it in Node.
@@ -12,6 +13,7 @@ export const KEEP_DAYS = 30;
 export const PERSONAL_DAYS = 90;
 export const KEEP_DAYS_ALL = 730;
 export const HIDDEN_DAYS = 30;
+export const CASUAL_DAYS = 30;
 export const REMOVED = 'Removed player';
 
 // the tournament's day (its date, a multi-day tournament's last round, else when it was made), as ms
@@ -27,7 +29,7 @@ export function tidyPlan(ev, now = Date.now()) {
   return {
     personal: !ev.demo && !!day && age > PERSONAL_DAYS * DAY && !ev.tidied,
     replays: (ev.replays || []).some((r) => !r.url && now - (r.at || 0) > KEEP_DAYS * DAY),
-    expired: !ev.demo && !!day && age > KEEP_DAYS_ALL * DAY,
+    expired: !ev.demo && !!day && age > (ev.casual ? CASUAL_DAYS : KEEP_DAYS_ALL) * DAY,
   };
 }
 

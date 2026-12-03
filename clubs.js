@@ -148,10 +148,21 @@ export class FlagcastClubs extends DurableObject {
     for (const q of ['ALTER TABLE accounts ADD COLUMN google TEXT', 'ALTER TABLE clubs ADD COLUMN notes TEXT', 'ALTER TABLE events ADD COLUMN archived INTEGER DEFAULT 0', 'ALTER TABLE clubs ADD COLUMN course TEXT',
       'ALTER TABLE clubs ADD COLUMN logo TEXT', 'ALTER TABLE clubs ADD COLUMN accent TEXT', 'ALTER TABLE clubs ADD COLUMN powered INTEGER DEFAULT 0',
       'ALTER TABLE clubs ADD COLUMN deleted INTEGER', 'ALTER TABLE clubs ADD COLUMN was TEXT', 'ALTER TABLE events ADD COLUMN demo INTEGER DEFAULT 0',
-      'ALTER TABLE clubs ADD COLUMN card TEXT', 'ALTER TABLE events ADD COLUMN hiddenAt INTEGER', 'ALTER TABLE tvs ADD COLUMN showing TEXT']) { try { this.sql.exec(q); } catch {} }
+      'ALTER TABLE clubs ADD COLUMN card TEXT', 'ALTER TABLE events ADD COLUMN hiddenAt INTEGER', 'ALTER TABLE tvs ADD COLUMN showing TEXT',
+      'ALTER TABLE events ADD COLUMN casual INTEGER DEFAULT 0']) { try { this.sql.exec(q); } catch {} }
     // the Flagcast course library (courselib.js): courses any club can pick in Find the course
     this.sql.exec('CREATE TABLE IF NOT EXISTS library (id TEXT PRIMARY KEY, name TEXT, city TEXT, state TEXT, data TEXT, club TEXT, updated INTEGER)');
     for (const c of SEED) if (!this.one('SELECT id FROM library WHERE id = ?', c.id)) this.libPut(c, '', 0);
+  }
+  // a course as the library keeps it: course { holes, tees, at } (a tournament's or a club's card), map { holes, src } or null
+  libEntry(name, c, map, club, city, state, src) {
+    const holes = (c.holes || []).map((h) => ({ par: h.par, yds: h.yds || null, hcp: h.hcp }));
+    const par = holes.reduce((a, h) => a + (h.par || 0), 0), yards = holes.reduce((a, h) => a + (h.yds || 0), 0) || null;
+    const entry = { id: slug(name), name, club: clip(club, 80), course: '', city: clip(city, 60), state: clip(state, 30), at: c.at || null,
+      tees: (c.tees || []).map((t) => ({ name: t.name, women: /\(women\)|\(w\)/i.test(t.name), rating: t.rating, slope: t.slope, par: t.par || par, yards, holes })),
+      map: map && map.holes && Object.keys(map.holes).length ? { holes: map.holes, src: map.src || '' } : null, src };
+    if (JSON.stringify(entry).length > 250000) this.fail('Too big');
+    return entry;
   }
   libPut(c, club, at) {
     this.sql.exec('INSERT OR REPLACE INTO library (id, name, city, state, data, club, updated) VALUES (?, ?, ?, ?, ?, ?, ?)',
@@ -350,12 +361,7 @@ export class FlagcastClubs extends DurableObject {
       if (!name) this.fail('Type the course name in Setup first.');
       const id = slug(name), old = this.one('SELECT club FROM library WHERE id = ?', id);
       if (old && !(e?.club && old.club === e.club) && !admin) this.fail('That course is already in the Flagcast library. Ask Flagcast to update it.', 409);
-      const holes = (c.holes || []).map((h) => ({ par: h.par, yds: h.yds || null, hcp: h.hcp }));
-      const par = holes.reduce((a, h) => a + (h.par || 0), 0), yards = holes.reduce((a, h) => a + (h.yds || 0), 0) || null;
-      const entry = { id, name, club: clip(ev.club, 80), course: '', city: clip(b.city, 60), state: clip(b.state, 30), at: c.at || null,
-        tees: (c.tees || []).map((t) => ({ name: t.name, women: /\(women\)|\(w\)/i.test(t.name), rating: t.rating, slope: t.slope, par: t.par || par, yards, holes })),
-        map: ev.map && ev.map.holes && Object.keys(ev.map.holes).length ? { holes: ev.map.holes, src: ev.map.src || '' } : null, src: `Saved from ${clip(ev.name, 60)}` };
-      if (JSON.stringify(entry).length > 250000) this.fail('Too big');
+      const entry = this.libEntry(name, c, ev.map, ev.club, b.city, b.state, `Saved from ${clip(ev.name, 60)}`);
       this.libPut(entry, e?.club || '', now);
       this.note(admin ? 'admin' : 'desk', e?.club || '', `Course library: saved ${name}`);
       return json({ ok: true, id });
@@ -528,6 +534,24 @@ export class FlagcastClubs extends DurableObject {
       // a club's Delete Tournament: off its list now, wiped for good HIDDEN_DAYS later by the daily tidy (Admin can bring it back till then)
       this.sql.exec('UPDATE events SET hidden = 1, hiddenAt = ? WHERE id = ? AND club = ?', now, clip(b.id, 8), u.club.id);
       return json(this.me(u));
+    }
+    // a casual round from the player app (round.js newRound, which checked it and looked the course up). Never from the
+    // web: the worker only routes /golf/api/round to round.js. On the events list (casual = 1) so the daily tidy wipes it.
+    if (op === 'round') {
+      const card = b.card && Array.isArray(b.card.holes) ? b.card : null;
+      if (!card) this.fail('Pick a course.');
+      const id = rand(8, 'abcdefghijkmnpqrstuvwxyz23456789'), name = clip(card.name, 80) || 'Golf round';
+      const r = await env.GOLF.get(env.GOLF.idFromName(id)).fetch(new Request(`https://golf/init?id=${id}`, { method: 'POST',
+        body: JSON.stringify({ name, card, map: b.map || null, casual: { players: b.players, nine: b.nine, show: b.show } }) }));
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) return json({ error: j.error || 'That didn’t work. Try again.' }, r.status);
+      this.sql.exec('INSERT INTO events (id, club, key, name, created, casual) VALUES (?, NULL, ?, ?, ?, 1)', id, j.key, name, now);
+      // the course goes in the Flagcast course list (scorecard and tees, no hole map: OpenStreetMap is asked again each
+      // time, and a club's own map is checked by a person first), unless it's there already
+      if (b.lib && card.tees?.length && !card.nine && !this.one('SELECT id FROM library WHERE id = ?', slug(name))) {
+        try { this.libPut(this.libEntry(name, card, null, '', b.lib.city, b.lib.state, 'Saved from a casual round'), '', now); } catch {}
+      }
+      return json({ ...j, name });
     }
     if (op === 'new') {
       const name = clip(b.name, 80);
@@ -831,7 +855,8 @@ export class FlagcastClubs extends DurableObject {
       if (b.op === 'log') return json({ log: this.all('SELECT * FROM log ORDER BY n DESC LIMIT 400') });
       if (b.op === 'events') {
         // every tournament on every club's list, with how it's going
-        const rows = this.all('SELECT e.id, e.key, e.name, e.created, e.hidden, e.archived, e.club, c.name AS clubName FROM events e LEFT JOIN clubs c ON c.id = e.club ORDER BY e.created DESC LIMIT 300');
+        // (casual rounds from the player app aren't listed: there can be many, and they belong to no club)
+        const rows = this.all('SELECT e.id, e.key, e.name, e.created, e.hidden, e.archived, e.club, c.name AS clubName FROM events e LEFT JOIN clubs c ON c.id = e.club WHERE COALESCE(e.casual, 0) = 0 ORDER BY e.created DESC LIMIT 300');
         const out = await Promise.all(rows.map(async (e) => {
           try {
             const s = await this.golf(e.id, 'state');

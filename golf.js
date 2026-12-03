@@ -17,6 +17,7 @@
 //                                          (only when the contest lets golfers enter; at = where the phone is, for a GPS drive from the tee)
 //   POST /golf/api/<id>/hit                { list: [{ s: sponsorId, k: 'view'|'tap'|'secs', n }] }   sponsor counts for the report
 //   GET  /golf/api/demo                    → { id, name, code, team }   "Try a demo": the newest Demo tournament and its sample cart
+//   POST /golf/api/round                   { course, nine, show, players } → { id, key, code, team }   a casual round (round.js)
 //
 // Pages: /g/<id> live page · /g/<id>/board screens · /g/<id>/desk#<key> desk · /g/<id>/map#<key> course map · /g/<id>/s/<code> cart · /g/<id>/cards QR cards
 import { DurableObject } from 'cloudflare:workers';
@@ -31,6 +32,7 @@ import { resultsRows, ghinRows } from './report.js';
 import { tidyPlan, stripPersonal, dropOldReplays, dropTeamClips, pruneInvites, findPerson, forgetPerson, juniorFlags } from './privacy.js';
 import { camPlaylist } from './stream.js';
 import { tv } from './tv.js';
+import { newRound } from './round.js';
 import { liveCard, cardKey, livePayload, sendLive, TOKEN, LIVE_MAX, LIVE_HOURS } from './liveact.js';
 import { brandFor, logoOf, cleanLogo, decodeLogo, cleanPhoto, photoLinks, PHOTO_SLOT } from './brand.js';
 
@@ -106,6 +108,8 @@ export async function golf(request, env) {
   }
   // making a tournament and the club accounts go through the club directory (clubs.js)
   if (url.pathname === '/golf/api/new') return cors(request, await clubs(request, env, 'new'));
+  // a casual round from the player app: any course, one group, no club (round.js)
+  if (url.pathname === '/golf/api/round') return cors(request, await newRound(request, env));
   // Admin adding a club with its course: look the course up (scorecard, tees, hole map) here, then the directory keeps it
   if (url.pathname === '/golf/api/club/admin' && request.method === 'POST') return cors(request, await adminWithCourse(request, env));
   if ((m = url.pathname.match(/^\/golf\/api\/club\/(start|verify|login|apple|google|config|setpass|me|request|invite|uninvite|hide|signout|admin|brand|cameras|camera)$/))) return cors(request, await clubs(request, env, m[1]));
@@ -568,9 +572,19 @@ export class GolfEvent extends DurableObject {
       const s = cleanSetup({ name: b.name || 'Golf tournament', club: b.club || '', format: { type: 'bestball', count: 1, allowance: 85 }, flights: ['A', 'B'],
         screens: { seconds: 12, rows: 10 }, ...(card ? { course: card } : {}) }, { course: { holes: defaultHoles() }, teams: [] });
       this.ev = { ...s, id: url.searchParams.get('id'), key: rand(24, 'abcdefghijkmnpqrstuvwxyz23456789'), locked: false, aces: [], created: Date.now(), v: 1 };
+      // a casual round (round.js): one group on one cart code, stroke play for each player, dated today, no club
+      if (b.casual) {
+        const c = b.casual, code = newCode();
+        const r = cleanSetup({ name: this.ev.name, club: '', date: usToday(), format: { type: 'stroke', count: 1, allowance: 100, show: c.show, nine: c.nine },
+          flights: [], screens: { seconds: 12, rows: 10 }, course: this.ev.course,
+          teams: [{ name: '', start: c.nine === 'back' ? 10 : 1, players: (c.players || []).slice(0, 4).map((p) => ({ name: p.name, index: p.index, hcp: p.index == null ? 0 : Math.round(p.index) })) }] },
+        { course: { holes: defaultHoles() }, teams: [] });
+        for (const t of r.teams) t.code = code;
+        Object.assign(this.ev, r, { casual: true });
+      }
       if (b.map) this.ev.map = { ...cleanMap(b.map), at: Date.now(), by: 'Club course map' }; // the club's course, mapped at an earlier tournament
       await this.ctx.storage.put('event', this.ev);
-      return json({ id: this.ev.id, key: this.ev.key });
+      return json({ id: this.ev.id, key: this.ev.key, ...(this.ev.casual ? { code: this.ev.teams[0].code, team: this.ev.teams[0].id } : {}) });
     }
     const ev = await this.load();
     if (!ev) return json({ error: 'There is no tournament at this address.' }, 404);

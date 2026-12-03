@@ -15,6 +15,7 @@ struct ScorecardScreen: View {
     @State private var page = Page.hole
     @State private var coverSeen = Set<String>()
     @State private var entering: Contest?
+    @State private var inviting = false
     @Environment(Router.self) private var router
     @Environment(TourNav.self) private var nav
     enum Page: Hashable { case hole, round }
@@ -86,7 +87,18 @@ struct ScorecardScreen: View {
         let H = s.course.holes[h - 1]
         return VStack(spacing: 0) {
             TourHeader(state: s, title: s.title, subtitle: teamLine(s, t)) {
-                syncPill
+                HStack(spacing: 8) {
+                    // a casual round (round.js): the group joins from this phone, no cart card
+                    if s.casual {
+                        Button { inviting = true } label: {
+                            Text("Invite").font(.subheadline.weight(.bold)).padding(.horizontal, 12).frame(height: 30)
+                                .background(Color.fcFlag, in: Capsule()).foregroundStyle(Color.fcOnFlag)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityHint("Shows a QR code and link so your group can score on their phones")
+                    }
+                    syncPill
+                }
             } below: {
                 VStack(spacing: 10) {
                     if model.teams.count > 1 { teamTabs(s) }
@@ -134,7 +146,8 @@ struct ScorecardScreen: View {
         .background(Color.fcPaper)
         .overlay { coverPopup(s, t) }
         // once, for a cart of two or more: which golfer holds this phone, so the pro shop can send a note to just them
-        .confirmationDialog("Which one are you?", isPresented: Binding(get: { model.me == nil && t.players.count > 1 && !coverShowing(s, t) && model.nudge == nil },
+        .sheet(isPresented: $inviting) { InviteSheet(name: s.name, url: Server.page("g/\(model.id)/s/\(model.code)")) }
+        .confirmationDialog("Which one are you?", isPresented: Binding(get: { model.me == nil && !s.casual && t.players.count > 1 && !coverShowing(s, t) && model.nudge == nil },
                                                                        set: { if !$0 && model.me == nil { model.me = "-" } }), titleVisibility: .visible) {
             ForEach(t.players, id: \.id) { p in Button(p.name) { model.me = p.id } }
             Button("Skip", role: .cancel) { model.me = "-" }

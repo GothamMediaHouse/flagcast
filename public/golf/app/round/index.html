@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Start a round · Flagcast</title>
+<meta name="theme-color" content="#123628">
+<link rel="icon" href="/golf/brand/mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/fonts/fonts.css">
+<link rel="stylesheet" href="/golf/golf.css">
+<style>
+/* Start a round: a casual round for your own group on any course (round.js). Matches the iPhone app's NewRoundView. */
+body { min-height: 100vh; background: var(--paper); }
+.top { background: var(--green); color: var(--on-green); padding: calc(14px + env(safe-area-inset-top, 0px)) 16px 16px; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.top h1 { font-size: 1.6rem; margin: 0; }
+.top a { color: var(--flag); text-decoration: none; font-weight: 600; }
+main { max-width: 480px; margin: 0 auto; padding: 4px 16px calc(110px + env(safe-area-inset-bottom, 0px)); }
+.lbl { display: block; margin: 18px 4px 6px; }
+.box { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; }
+input[type=text], input[type=search], input[inputmode] { width: 100%; min-width: 0; padding: 12px; border: 1.5px solid var(--line); border-radius: 10px; background: var(--paper); color: var(--ink); font: inherit; font-size: 1rem; }
+.results { display: grid; gap: 6px; margin-top: 8px; }
+.results button { text-align: left; padding: 11px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); color: var(--ink); font: inherit; cursor: pointer; }
+.results button small { display: block; color: var(--muted); font-size: .8rem; }
+.picked { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.picked b { display: block; font-size: 1.05rem; }
+.picked small { color: var(--muted); font-size: .82rem; }
+.linkbtn { background: none; border: 0; padding: 6px 0; font: inherit; font-weight: 600; color: var(--green2, var(--green)); cursor: pointer; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { border: 1.5px solid var(--line); background: var(--card); color: var(--ink); border-radius: 999px; padding: 8px 14px; font: inherit; font-size: .92rem; font-weight: 600; cursor: pointer; }
+.chip[aria-pressed="true"] { background: var(--green); border-color: var(--green); color: var(--on-green); }
+.chip small { font-weight: 400; opacity: .8; margin-left: 4px; }
+.players { display: grid; gap: 8px; }
+.prow { display: grid; grid-template-columns: 1fr 92px 34px; gap: 8px; align-items: center; }
+.prow .rm { width: 34px; height: 34px; border-radius: 50%; border: 0; background: var(--paper-2); color: var(--muted); font-size: 1.1rem; cursor: pointer; }
+.hint { color: var(--muted); font-size: .82rem; margin: 6px 4px 0; }
+.pars { display: grid; grid-template-columns: repeat(9, 1fr); gap: 5px; margin-top: 10px; }
+.pars button { padding: 6px 0 5px; border: 1.5px solid var(--line); border-radius: 8px; background: var(--paper); color: var(--ink); font: inherit; cursor: pointer; line-height: 1.1; }
+.pars button small { display: block; font-size: .62rem; color: var(--muted); }
+.pars button b { font-size: 1.05rem; }
+.err { color: var(--red); font-size: .9rem; margin: 10px 4px 0; }
+.foot { position: fixed; left: 0; right: 0; bottom: 0; background: var(--paper); border-top: 1px solid var(--line); padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px)); }
+.foot .btn { width: 100%; max-width: 480px; display: flex; margin: 0 auto; padding: 15px; font-size: 1.08rem; }
+</style>
+</head>
+<body>
+<header class="top"><h1>New round</h1><a href="/golf/app/">Cancel</a></header>
+<main>
+  <span class="label lbl">Course</span>
+  <div class="box" id="courseBox">
+    <div id="find">
+      <input type="search" id="q" placeholder="Course name or town" autocomplete="off" enterkeyhint="search">
+      <div class="results" id="results"></div>
+      <button class="linkbtn" id="typeIt" type="button">Can’t find it? Type it in</button>
+    </div>
+    <div id="picked" class="picked" hidden><div><b id="cname"></b><small id="cwhere"></small></div><button class="linkbtn" id="change" type="button">Change</button></div>
+    <div id="typed" hidden>
+      <input type="text" id="tname" placeholder="Course name" maxlength="80">
+      <p class="hint">Tap a hole to change its par.</p>
+      <div class="pars" id="pars"></div>
+      <button class="linkbtn" id="backFind" type="button">Find it in the list instead</button>
+    </div>
+  </div>
+
+  <div id="teesWrap" hidden>
+    <span class="label lbl">Tees</span>
+    <div class="chips" id="tees"></div>
+  </div>
+
+  <span class="label lbl">Holes</span>
+  <div class="chips" id="nine">
+    <button class="chip" data-v="" aria-pressed="true">18 holes</button><button class="chip" data-v="front" aria-pressed="false">Front 9</button><button class="chip" data-v="back" aria-pressed="false">Back 9</button>
+  </div>
+
+  <span class="label lbl">Who’s playing</span>
+  <div class="box">
+    <div class="players" id="players"></div>
+    <button class="linkbtn" id="addP" type="button">+ Add a player</button>
+  </div>
+  <p class="hint">Handicap index is optional. With it, the leaderboard shows net scores and the side games can give strokes.</p>
+
+  <span class="label lbl">Leaderboard</span>
+  <div class="chips" id="show">
+    <button class="chip" data-v="net" aria-pressed="true">Net</button><button class="chip" data-v="gross" aria-pressed="false">Gross</button>
+  </div>
+  <p class="hint">Pick side games (skins, Wolf, Nassau, Stableford and more, for points) on the Games tab once you’re playing.</p>
+  <div class="err" id="err" role="alert" hidden></div>
+</main>
+<div class="foot"><button class="btn dark" id="go">Tee off</button></div>
+
+<script type="module">
+import { esc } from '/golf/client.js';
+const $ = (id) => document.getElementById(id);
+const keep = { get: (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } }, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
+const DEF = [4, 5, 4, 3, 4, 4, 3, 5, 4, 4, 3, 4, 5, 4, 4, 3, 4, 5];
+let course = null, detail = null, tee = null, typed = false, pars = DEF.slice(), nine = '', show = 'net';
+let players = keep.get('flagcast:roundPlayers', null) || [{ name: '', index: '' }];
+
+// the course: search the list (Flagcast's courses first, then the lookup), or type it in
+let qTimer = 0, qSeq = 0;
+$('q').addEventListener('input', () => { clearTimeout(qTimer); qTimer = setTimeout(search, 450); });
+$('q').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); clearTimeout(qTimer); search(); } });
+async function search() {
+  const q = $('q').value.trim(), seq = ++qSeq;
+  if (q.length < 3) { $('results').innerHTML = ''; return; }
+  $('results').innerHTML = '<p class="hint">Looking…</p>';
+  try {
+    const r = await fetch(`/golf/api/courses?q=${encodeURIComponent(q)}`); const j = await r.json().catch(() => ({}));
+    if (seq !== qSeq) return;
+    if (!r.ok) { $('results').innerHTML = `<p class="hint">${esc(j.error || 'The course lookup didn’t answer.')} You can type it in instead.</p>`; return; }
+    const list = (j.courses || []).slice(0, 8);
+    $('results').innerHTML = list.length ? list.map((c, i) => `<button type="button" data-i="${i}">${esc(c.name)}<small>${esc([c.city, c.state].filter(Boolean).join(', '))}</small></button>`).join('')
+      : '<p class="hint">No course by that name. Try the town, or type it in.</p>';
+    $('results').onclick = (e) => { const b = e.target.closest('[data-i]'); if (b) pick(list[+b.dataset.i]); };
+  } catch { if (seq === qSeq) $('results').innerHTML = '<p class="hint">No signal. Try again, or type it in.</p>'; }
+}
+async function pick(c) {
+  course = c; detail = null; tee = null; typed = false;
+  $('find').hidden = true; $('picked').hidden = false; $('typed').hidden = true;
+  $('cname').textContent = c.name; $('cwhere').textContent = [c.city, c.state].filter(Boolean).join(', ') || ' ';
+  $('teesWrap').hidden = false; $('tees').innerHTML = '<p class="hint">Getting the tees…</p>';
+  try {
+    const r = await fetch(`/golf/api/courses/${encodeURIComponent(c.id)}`); const j = await r.json().catch(() => ({}));
+    if (course !== c) return;
+    if (!r.ok) throw new Error(j.error || 'The course lookup didn’t answer.');
+    detail = j;
+    const list = (j.tees || []).map((t, i) => ({ ...t, i })).filter((t) => (t.holes || []).length >= 9);
+    if (!list.length) { $('tees').innerHTML = '<p class="hint">This course has no scorecard in the lookup. Type it in instead.</p>'; return; }
+    const men = list.filter((t) => !t.women), pool = men.length ? men : list;
+    tee = pool.slice().sort((a, b) => Math.abs((a.yards || 6400) - 6400) - Math.abs((b.yards || 6400) - 6400))[0].i;
+    drawTees(list);
+  } catch (x) { $('tees').innerHTML = `<p class="hint">${esc(x.message)}</p>`; }
+}
+function drawTees(list) {
+  $('tees').innerHTML = list.map((t) => `<button class="chip" type="button" data-i="${t.i}" aria-pressed="${t.i === tee}">${esc(t.name)}${t.women ? ' (W)' : ''}${t.yards ? `<small>${t.yards.toLocaleString()}</small>` : ''}</button>`).join('');
+  $('tees').onclick = (e) => { const b = e.target.closest('[data-i]'); if (!b) return; tee = +b.dataset.i; drawTees(list); };
+}
+$('change').addEventListener('click', () => { course = null; detail = null; $('picked').hidden = true; $('find').hidden = false; $('teesWrap').hidden = true; $('q').focus(); });
+$('typeIt').addEventListener('click', () => { typed = true; course = null; $('find').hidden = true; $('typed').hidden = false; $('teesWrap').hidden = true; if (!$('tname').value) $('tname').value = $('q').value.trim(); drawPars(); $('tname').focus(); });
+$('backFind').addEventListener('click', () => { typed = false; $('typed').hidden = true; $('find').hidden = false; });
+function drawPars() {
+  $('pars').innerHTML = pars.map((p, i) => `<button type="button" data-i="${i}" aria-label="Hole ${i + 1}, par ${p}"><small>${i + 1}</small><b>${p}</b></button>`).join('');
+}
+$('pars').addEventListener('click', (e) => { const b = e.target.closest('[data-i]'); if (!b) return; const i = +b.dataset.i; pars[i] = pars[i] >= 5 ? 3 : pars[i] + 1; drawPars(); });
+
+// holes and leaderboard
+const seg = (id, set) => $(id).addEventListener('click', (e) => { const b = e.target.closest('[data-v]'); if (!b) return; set(b.dataset.v); for (const x of $(id).querySelectorAll('[data-v]')) x.setAttribute('aria-pressed', x === b); });
+seg('nine', (v) => { nine = v; }); seg('show', (v) => { show = v; });
+
+// players: up to 4, remembered on this phone for the next round
+function drawPlayers() {
+  $('players').innerHTML = players.map((p, i) => `<div class="prow"><input type="text" data-i="${i}" data-k="name" value="${esc(p.name)}" placeholder="${i ? `Player ${i + 1}` : 'Your name'}" maxlength="40" autocomplete="${i ? 'off' : 'given-name'}">`
+    + `<input inputmode="decimal" data-i="${i}" data-k="index" value="${esc(p.index)}" placeholder="HCP" maxlength="5" aria-label="Handicap index">`
+    + (players.length > 1 ? `<button class="rm" type="button" data-rm="${i}" aria-label="Remove">×</button>` : '<span></span>') + '</div>').join('');
+  $('addP').hidden = players.length >= 4;
+}
+$('players').addEventListener('input', (e) => { const x = e.target; if (x.dataset.k) players[+x.dataset.i][x.dataset.k] = x.value; });
+$('players').addEventListener('click', (e) => { const b = e.target.closest('[data-rm]'); if (b) { players.splice(+b.dataset.rm, 1); drawPlayers(); } });
+$('addP').addEventListener('click', () => { if (players.length < 4) { players.push({ name: '', index: '' }); drawPlayers(); $('players').querySelectorAll('input[data-k=name]')[players.length - 1].focus(); } });
+drawPlayers();
+
+$('go').addEventListener('click', async () => {
+  const err = $('err'); err.hidden = true;
+  const fail = (m) => { err.textContent = m; err.hidden = false; err.scrollIntoView({ block: 'center', behavior: 'smooth' }); };
+  const list = players.map((p) => ({ name: p.name.trim(), index: String(p.index).trim().replace(/^\+/, '-') })).filter((p) => p.name);
+  if (!list.length) return fail('Add at least one player.');
+  if (list.some((p) => p.index !== '' && !Number.isFinite(Number(p.index)))) return fail('A handicap index is a number, like 12.4.');
+  let c;
+  if (typed) { const name = $('tname').value.trim(); if (!name) return fail('Type the course name.'); c = { name, pars }; }
+  else if (course && detail && tee !== null) c = { id: course.id, tee, city: course.city || '', state: course.state || '' };
+  else return fail(course ? 'Wait for the tees, or type the course in.' : 'Find your course, or type it in.');
+  $('go').disabled = true; $('go').textContent = 'Setting up your round…';
+  try {
+    const r = await fetch('/golf/api/round', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ course: c, nine, show, players: list.map((p) => ({ name: p.name, index: p.index === '' ? null : Number(p.index) })) }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || 'That didn’t work. Try again.');
+    keep.set('flagcast:roundPlayers', players.filter((p) => p.name.trim()));
+    keep.set(`flagcast:roundkey:${j.id}`, j.key); // this phone started it (for changes later)
+    const all = keep.get('flagcast:recent', []);
+    keep.set('flagcast:recent', [{ id: j.id, name: j.name, code: j.code, at: Date.now() }, ...all.filter((x) => x.id !== j.id)].slice(0, 10));
+    location.href = `/g/${j.id}/s/${j.code}`;
+  } catch (x) {
+    fail(/fetch/i.test(x.message) ? 'No signal. Check your connection and try again.' : x.message);
+    $('go').disabled = false; $('go').textContent = 'Tee off';
+  }
+});
+</script>
+</body>
+</html>

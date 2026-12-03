@@ -21,6 +21,7 @@ struct HomeView: View {
     @State private var proOpen = false
     @State private var demoError: String?
     @State private var opening = false
+    @State private var newRound = false
     /// the Try a demo card: the golfer closed it (X), or this phone has been in a real tournament. A small link stays.
     @AppStorage("demoCardHidden") private var demoHidden = false
     @AppStorage("demoId") private var demoId = ""
@@ -35,6 +36,7 @@ struct HomeView: View {
                 hero
                 VStack(spacing: 14) {
                     playCard
+                    roundCard
                     if showDemoCard { demoCard.transition(.opacity) }
                     if let r = current { resumeCard(r) }
                     if !others.isEmpty || !pros.isEmpty { recentCard }
@@ -59,6 +61,13 @@ struct HomeView: View {
                 scanning = false
                 router.go(r)
                 return true
+            }
+        }
+        .sheet(isPresented: $newRound) {
+            NewRoundView { id, code in
+                newRound = false
+                recents = Recents.all()
+                router.go(.score(id: id, code: code))
             }
         }
         .sheet(isPresented: $serverSheet) { ServerSheet() }
@@ -135,6 +144,24 @@ struct HomeView: View {
                 Button("Type the codes instead") { withAnimation(.snappy) { typing = true }; focus = .event }
                     .font(.subheadline.weight(.semibold)).tint(Color.fcPrimary).frame(maxWidth: .infinity)
             }
+        }
+        .fcCard(padding: 18)
+    }
+
+    /// A casual round: any course, the golfer's own group, no club or cart card (NewRoundView)
+    private var roundCard: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .top, spacing: 14) {
+                Image(systemName: "flag.fill").font(.system(size: 22, weight: .semibold))
+                    .frame(width: 54, height: 54).background(Color.fcGreen, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .foregroundStyle(Color.fcFlag)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Just playing a round?").font(.title3.weight(.bold))
+                    Text("Any course, your own group, no club needed. GPS, scores and side games.").font(.subheadline).foregroundStyle(Color.fcMuted)
+                }
+            }
+            Button { newRound = true } label: { Text("Start a round").font(.title3.weight(.semibold)) }
+                .buttonStyle(.fcPrimary)
         }
         .fcCard(padding: 18)
     }

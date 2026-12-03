@@ -58,6 +58,35 @@ enum API {
         return (id, code)
     }
 
+    /// Course search for a casual round (GET /golf/api/courses?q=): the Flagcast course list first, then the lookup
+    static func courses(_ q: String) async throws -> [[String: Any]] {
+        var c = URLComponents(url: Server.base.appendingPathComponent("golf/api/courses"), resolvingAgainstBaseURL: false)!
+        c.queryItems = [URLQueryItem(name: "q", value: q)]
+        let (data, r) = try await call(URLRequest(url: c.url!))
+        try check(data, r)
+        return ((try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["courses"] as? [[String: Any]]) ?? []
+    }
+    /// One course's tees (GET /golf/api/courses/<id>): [{ name, women, yards, holes }]
+    static func course(_ id: String) async throws -> [String: Any] {
+        let (data, r) = try await call(URLRequest(url: Server.base.appendingPathComponent("golf/api/courses/\(id)")))
+        try check(data, r)
+        return (try? JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:]
+    }
+    /// Start a casual round (POST /golf/api/round, round.js) → its tournament id, cart code, desk key and name
+    static func newRound(_ body: [String: Any]) async throws -> (id: String, code: String, key: String, name: String) {
+        var req = URLRequest(url: Server.base.appendingPathComponent("golf/api/round"))
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = try JSONSerialization.data(withJSONObject: body)
+        req.timeoutInterval = 40 // the course's hole map comes from OpenStreetMap, which can be slow
+        let (data, r) = try await call(req)
+        try check(data, r)
+        let j = (try? JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:]
+        guard let id = (j["id"] as? String).flatMap(Codes.eventId), let code = (j["code"] as? String).flatMap(Codes.cart)
+        else { throw APIError(status: 500, message: "That didn’t work. Try again.") }
+        return (id, code, (j["key"] as? String) ?? "", (j["name"] as? String) ?? "Your round")
+    }
+
     /// POST a JSON body to one of the tournament's API ops and return the JSON answer.
     @discardableResult
     static func post(_ id: String, _ op: String, _ body: [String: Any?]) async throws -> [String: Any] {

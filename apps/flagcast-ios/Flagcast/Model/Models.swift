@@ -491,11 +491,13 @@ struct EventState: Codable, Hashable {
     var round = 0
     var boardBy = "total"
     var past: [Int: PastRound] = [:]
+    /// a casual round a golfer started in the app (round.js): one group, no club, the Invite button instead of a cart card
+    var casual = false
 
     enum CodingKeys: String, CodingKey {
         case id, name, club, date, course, format, sideGames, flights, teams, matches, screens, cams, sponsors, schedule, displays, fund, contests
         case locked, aces, flash, news, nudges, live, replays, map, pinsheet, scores, online, brand, lastAt, photos, notesOff, golive, camsOff, clipsOff, nocam, junior, pace, paceGoal
-        case rounds, round, boardBy, past
+        case rounds, round, boardBy, past, casual
     }
     init() {}
     init(from d: Decoder) throws {
@@ -538,6 +540,7 @@ struct EventState: Codable, Hashable {
         rounds = c.list(.rounds); round = c.int(.round, 0); boardBy = c.str(.boardBy) == "round" ? "round" : "total"
         let rawPast = (try? c.decodeIfPresent([String: Lenient<PastRound>].self, forKey: .past)) ?? [:]
         past = Dictionary(uniqueKeysWithValues: rawPast.compactMap { k, v in Int(k).flatMap { n in v.value.map { (n, $0) } } })
+        casual = c.bool(.casual, false)
     }
     func encode(to e: Encoder) throws {
         var c = e.container(keyedBy: CodingKeys.self)
@@ -556,6 +559,7 @@ struct EventState: Codable, Hashable {
         try c.encode(pace, forKey: .pace); try c.encode(paceGoal, forKey: .paceGoal)
         try c.encode(rounds, forKey: .rounds); try c.encode(round, forKey: .round); try c.encode(boardBy, forKey: .boardBy)
         try c.encode(Dictionary(uniqueKeysWithValues: past.map { (String($0.key), $0.value) }), forKey: .past)
+        try c.encode(casual, forKey: .casual)
     }
 
     /// "Sat, Nov 21" for the tournament's day (it's stored as 2026-11-21, a day where the club is)

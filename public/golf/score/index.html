@@ -67,6 +67,7 @@ main { padding: 18px max(16px, env(safe-area-inset-left, 0px)) 120px; max-width:
 .step .val.set { border-style: solid; color: var(--ink); }
 .step .val.set.birdie, .step .val.set.eagle { border-color: var(--red); color: var(--red); border-radius: 50%; }
 .step .val.set.bogey, .step .val.set.double { border-color: var(--ink); }
+.aa.invite { background: var(--flag); color: var(--on-flag); border-color: var(--flag); padding: 0 10px; }
 .aa { border: 1px solid rgba(255,255,255,.35); background: none; color: inherit; border-radius: 8px; min-width: 44px; min-height: 36px; font-weight: 700; flex: none; }
 .offline { background: #fff3cd; color: #5c4400; padding: 10px 16px; font-size: .9rem; line-height: 1.35; }
 .offline button { border: 1px solid #c9a227; background: #fff; color: #5c4400; border-radius: 8px; padding: 6px 12px; min-height: 36px; margin-left: 6px; font-weight: 600; }
@@ -182,7 +183,7 @@ main { padding: 18px max(16px, env(safe-area-inset-left, 0px)) 120px; max-width:
 </head>
 <body>
 <header class="topbar">
-  <div class="top-row"><img data-brand="club" class="scorelogo" hidden alt=""><h1 id="evname">Scorecard</h1><button id="textsize" class="aa" aria-label="Text size">Aa</button><span id="sync">Connecting…</span></div>
+  <div class="top-row"><img data-brand="club" class="scorelogo" hidden alt=""><h1 id="evname">Scorecard</h1><button id="invite" class="aa invite" hidden>Invite</button><button id="textsize" class="aa" aria-label="Text size">Aa</button><span id="sync">Connecting…</span></div>
   <div class="teamline" id="teamline" hidden></div>
   <div class="teamtabs" id="tabs" hidden></div>
 </header>
@@ -198,6 +199,7 @@ main { padding: 18px max(16px, env(safe-area-inset-left, 0px)) 120px; max-width:
 <div class="toast" id="toast" hidden></div>
 <div class="nudge ctsheet" id="ctsheet" role="dialog" aria-label="Enter your result" hidden><div id="ctbody"></div></div>
 <div class="nudge" id="nudge" role="alertdialog" aria-labelledby="nudgeH" hidden><div><span class="label" id="nudgeFrom">From the pro shop</span><h2 id="nudgeH">A note for your cart</h2><p id="nudgeText"></p><button class="btn primary" onclick="this.closest('.nudge').hidden=true">OK</button></div></div>
+<div class="nudge" id="inviteSheet" role="dialog" aria-labelledby="invH" hidden><div style="text-align:center"><span class="label">Your group</span><h2 id="invH">Invite your group</h2><p>They scan this or open the link to see the card and score on their own phone. Anyone with it can enter scores for this round.</p><div id="invQR" style="width:200px;margin:12px auto;background:#fff;padding:10px;border-radius:12px"></div><div style="display:grid;gap:8px"><button class="btn primary" id="invShare">Share the link</button><button class="btn" onclick="this.closest('.nudge').hidden=true">Done</button></div></div></div>
 <div class="nudge" id="whoami" role="dialog" aria-labelledby="whoH" hidden><div><span class="label">Just once</span><h2 id="whoH">Which one are you?</h2><p>So the pro shop can send a note to you, not the whole cart.</p><div id="whoList" style="display:grid;gap:8px;margin-top:10px"></div><button class="btn" data-me="-" style="margin-top:8px">Skip</button></div></div>
 <script type="module">
 import { phoneBanner } from '/golf/phonecast.js';
@@ -411,8 +413,20 @@ function nudges() {
 }
 
 // which golfer holds this phone (asked once, for a cart of two or more), so a note can go to just them
+// a casual round (round.js): the group joins from this phone's link or QR, no cart card
+$('invite').addEventListener('click', async () => {
+  const url = location.origin + location.pathname;
+  if (!window.qrcode) await new Promise((ok) => { const x = document.createElement('script'); x.src = '/golf/qrcode.js'; x.onload = ok; x.onerror = ok; document.head.appendChild(x); });
+  if (window.qrcode) { const qr = qrcode(0, 'M'); qr.addData(url); qr.make(); $('invQR').innerHTML = qr.createSvgTag({ cellSize: 5, margin: 0 }); $('invQR').querySelector('svg').style.cssText = 'width:100%;height:auto;display:block'; }
+  $('inviteSheet').hidden = false;
+});
+$('invShare').addEventListener('click', async () => {
+  const url = location.origin + location.pathname, text = `Score with us at ${S?.name || 'our round'} on Flagcast`;
+  try { if (navigator.share) { await navigator.share({ title: S?.name || 'Flagcast', text, url }); return; } } catch { return; }
+  try { await navigator.clipboard.writeText(url); toast('Link copied'); } catch { prompt('Copy this link', url); }
+});
 function askMe() {
-  const t = team(); if (!t || t.players.length < 2 || store.get('me', null) !== null || !$('nudge').hidden) return;
+  const t = team(); if (!t || S?.casual || t.players.length < 2 || store.get('me', null) !== null || !$('nudge').hidden) return; // (a casual round has no pro shop)
   if (!$('whoami').hidden) return;
   $('whoList').innerHTML = t.players.map((p) => `<button class="btn primary" data-me="${esc(p.id)}">${esc(p.name)}</button>`).join('');
   $('whoami').hidden = false;
@@ -445,6 +459,7 @@ function render() {
   if (view === 'side' && sideOK()) return renderSide();
   $('strip').hidden = false;
   $('evname').textContent = S.screens?.title || S.name || 'Scorecard';
+  $('invite').hidden = !S.casual;
   $('locked').hidden = !S.locked;
   const t = team();
   if (!t) { $('main').innerHTML = `<div class="center"><h2>Not found</h2><p>This scorecard isn’t part of the tournament any more. Ask the tournament desk for your cart card.</p></div>`; $('bar').hidden = true; return; }
