@@ -18,8 +18,10 @@
 //   POST /golf/api/<id>/hit                { list: [{ s: sponsorId, k: 'view'|'tap'|'secs', n }] }   sponsor counts for the report
 //   GET  /golf/api/demo                    → { id, name, code, team }   "Try a demo": the newest Demo tournament and its sample cart
 //   POST /golf/api/round                   { course, nine, show, players } → { id, key, code, team }   a casual round (round.js)
+//   POST /golf/api/<id>/join               a member's sign-up (signup.js): { op: 'add', name, email, index, ghin, players, with } → { status, token }
+//                                          | { op: 'get'|'change'|'cancel', token, … } their own sign-up | { op: 'resend', email } their link again
 //
-// Pages: /g/<id> live page · /g/<id>/board screens · /g/<id>/desk#<key> desk · /g/<id>/map#<key> course map · /g/<id>/s/<code> cart · /g/<id>/cards QR cards
+// Pages: /g/<id> live page · /g/<id>/join sign-up page · /g/<id>/board screens · /g/<id>/desk#<key> desk · /g/<id>/map#<key> course map · /g/<id>/s/<code> cart · /g/<id>/cards QR cards
 import { DurableObject } from 'cloudflare:workers';
 import { defaultHoles, courseHcp, leaderboard, contestNeedsOk, teamBall, CLIP_BACK, paceGoal, paceOrder, dateNow } from './public/golf/core.js';
 import { trackingOn, cleanPin, yds, holeMap, mapped } from './public/golf/gps.js';
@@ -37,6 +39,7 @@ import { tv } from './tv.js';
 import { newRound } from './round.js';
 import { liveCard, cardKey, livePayload, sendLive, TOKEN, LIVE_MAX, LIVE_HOURS } from './liveact.js';
 import { brandFor, logoOf, cleanLogo, decodeLogo, cleanPhoto, photoLinks, PHOTO_SLOT } from './brand.js';
+import { cleanSignupSettings, signupClosed, cleanEntry as cleanSignup, tally, spotsLeft, promote, forDesk, forMember, headcount, makeGroups, flightsFor, nextCarts, SIGNUP_MAX, SIGNUP_MAILS } from './signup.js';
 
 const ID = /^[a-z0-9]{8}$/;
 export const CASUAL_MAP_WAIT = 10 * 60000, CASUAL_MAP_TRIES = 6; // a casual round's hole map, tried again in the background (casualMap)
@@ -57,7 +60,7 @@ const preflight = (request) => new Response(null, { status: 204, headers: {
   'Access-Control-Allow-Origin': APP_ORIGINS.has(request.headers.get('Origin')) ? request.headers.get('Origin') : 'null',
   'Access-Control-Allow-Methods': 'GET, POST', 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Max-Age': '86400', Vary: 'Origin' } });
 
-const PAGES = { '': '/golf/live/', board: '/golf/board/', desk: '/golf/desk/', cards: '/golf/cards/', map: '/golf/map/', notice: '/golf/notice/' };
+const PAGES = { '': '/golf/live/', board: '/golf/board/', desk: '/golf/desk/', cards: '/golf/cards/', map: '/golf/map/', notice: '/golf/notice/', join: '/golf/join/' };
 
 // which live inputs are Flagcast's cameras, remembered for a while so playlist reloads (every 2 s per viewer) don't
 // all go to the directory
@@ -166,11 +169,11 @@ export async function golf(request, env) {
   if ((m = url.pathname.match(/^\/golf\/api\/([a-z0-9]{8})\/photo\/([a-z0-9-]{1,14})$/)) && (request.method === 'GET' || request.method === 'HEAD')) {
     return cors(request, await env.GOLF.get(env.GOLF.idFromName(m[1])).fetch(request));
   }
-  if ((m = url.pathname.match(/^\/golf\/api\/([a-z0-9]{8})\/(state|ws|cart|score|desk|pro|hit|where|live|logo|enter|clip)$/))) {
+  if ((m = url.pathname.match(/^\/golf\/api\/([a-z0-9]{8})\/(state|ws|cart|score|desk|pro|hit|where|live|logo|enter|clip|join)$/))) {
     const stub = env.GOLF.get(env.GOLF.idFromName(m[1]));
     return cors(request, await stub.fetch(request));
   }
-  if ((m = url.pathname.match(/^\/g\/([a-z0-9]{8})(?:\/(board|desk|cards|map|notice|s\/[A-HJ-NP-Z2-9]{6}))?\/?$/)) && request.method === 'GET') {
+  if ((m = url.pathname.match(/^\/g\/([a-z0-9]{8})(?:\/(board|desk|cards|map|notice|join|s\/[A-HJ-NP-Z2-9]{6}))?\/?$/)) && request.method === 'GET') {
     const page = m[2]?.startsWith('s/') ? '/golf/score/' : PAGES[m[2] || ''];
     const r = await env.ASSETS.fetch(new Request(new URL(page, url), request));
     const h = new Headers(r.headers); h.set('Cache-Control', 'no-cache'); h.set('X-Robots-Tag', 'noindex'); h.set('Referrer-Policy', 'no-referrer');
@@ -321,6 +324,7 @@ function cleanSetup(s, old) {
         id: /^[a-z0-9]{3,12}$/.test(m?.id || '') ? m.id : rand(5, 'abcdefghijkmnpqrstuvwxyz23456789'), a: String(m?.a || ''), b: String(m?.b || '') }))
         .filter((m) => m.a !== m.b && ids.has(m.a) && ids.has(m.b) && !used.has(m.a) && !used.has(m.b) && used.add(m.a) && used.add(m.b));
     })(),
+    signup: cleanSignupSettings(s.signup, old.signup), // member sign-ups (signup.js); an older Manager's Save keeps them
     sideGames: s.sideGames !== false, // each cart's own side games on the scorecard, for points only (no money)
     flights: (Array.isArray(s.flights) ? s.flights : []).slice(0, 12).map((x) => clip(x, 12)).filter(Boolean),
     teams,
@@ -717,6 +721,7 @@ export class GolfEvent extends DurableObject {
       if (plan.personal) {
         changed = stripPersonal(ev) || changed;
         await this.ctx.storage.delete('pace'); this.pc = null; // the round and hole times
+        await this.dropSignups(); // members' sign-ups (names, emails, GHIN)
         const pa = await this.pastData(); // and the other rounds' (multi-day)
         if (Object.values(pa).some((r) => r.pace)) { for (const r of Object.values(pa)) delete r.pace; await this.ctx.storage.put('past', pa); }
         ev.tidied = now; changed = true;
@@ -729,12 +734,24 @@ export class GolfEvent extends DurableObject {
     // { q: name or email, apply? } → { found: [...] }, and with apply their name, email and GHIN are gone
     if (op === 'forget') {
       const found = findPerson(ev, b.q);
-      if (b.apply && found.length) { forgetPerson(ev, b.q); await this.ctx.storage.put('event', ev); await this.broadcast(); }
+      // and their sign-up (they signed up, or someone put them in their team)
+      const q = String(b.q || '').trim().toLowerCase().replace(/\s+/g, ' '), hit = (n) => q.length >= 3 && String(n || '').trim().toLowerCase().replace(/\s+/g, ' ') === q;
+      const sus = (await this.signups()).filter((x) => hit(x.name) || hit(x.email) || x.players.some((p) => hit(p.name) || hit(p.email)));
+      for (const x of sus) found.push({ signup: x.id, name: x.name, email: !!x.email });
+      if (b.apply && found.length) {
+        forgetPerson(ev, b.q); await this.ctx.storage.put('event', ev);
+        for (const x of sus) {
+          if (hit(x.name) || hit(x.email)) await this.ctx.storage.delete(`j:${x.id}`);
+          else { x.players = x.players.map((p) => (hit(p.name) || hit(p.email) ? { ...p, name: 'Removed player', email: '' } : p)); await this.ctx.storage.put(`j:${x.id}`, x); }
+        }
+        this.su = null; await this.countSignups();
+        await this.broadcast();
+      }
       return json({ name: ev.name, date: ev.date || '', found });
     }
     if (op === 'wipe') {
       for (const w of this.ctx.getWebSockets()) { try { w.close(1000, 'Deleted'); } catch {} }
-      await this.ctx.storage.deleteAll(); this.ev = null; this.sc = null; this.pa = null;
+      await this.ctx.storage.deleteAll(); this.ev = null; this.sc = null; this.pa = null; this.su = null;
       return json({ ok: true });
     }
     if (op === 'cams') {
@@ -765,6 +782,7 @@ export class GolfEvent extends DurableObject {
     if (op === 'enter') return this.enter(b);
     if (op === 'clip') return this.clip(b);
     if (op === 'live') return this.live(b);
+    if (op === 'join') return this.join(b, request.headers.get('CF-Connecting-IP') || '');
     return json({ error: 'Not found' }, 404);
   }
 
@@ -833,6 +851,7 @@ export class GolfEvent extends DurableObject {
     // as: the name of a camera person going live through the directory (clubs.js op 'camera', Can go live in Admin → Staff)
     if (DAY_OPS.has(b.op)) return this.dayOp(b, b.op === 'golive' && b.as ? clip(String(b.as).trim(), 40) || 'Desk' : 'Desk');
     if (b.op === 'invite') return this.invite(b);
+    if (b.op === 'signups' || b.op === 'signup' || b.op === 'signupgroups') return this.signupDesk(b);
     if (b.op === 'save') {
       // the tournament's own logo (instead of the club's): '' takes it off; left out, it stays as it is
       let logo = ev.logo || '';
@@ -868,6 +887,7 @@ export class GolfEvent extends DurableObject {
         body: JSON.stringify({ id: ev.id, key: ev.key, card: { name: ev.course.name, at: ev.course.at, holes: ev.course.holes, tees: ev.course.tees } }) })).catch(() => {}));
       for (const k of (await this.ctx.storage.list({ prefix: 'x:' })).keys()) if (!ev.removed.some((r) => `x:${r.team.id}` === k)) await this.ctx.storage.delete(k);
       pruneInvites(ev); // players taken off: their email address goes from the invite log too
+      if (ev.signup?.on) this.ctx.waitUntil(this.moveUp()); // more spots: the waiting list moves up
       // banners of sponsors that were removed go too
       const sps = new Set(ev.sponsors.map((x) => `s-${x.id}`));
       for (const k of Object.keys(ev.photos || {})) if (k.startsWith('s-') && !sps.has(k)) { delete ev.photos[k]; await this.ctx.storage.delete(`p:${k}`); }
@@ -954,6 +974,142 @@ export class GolfEvent extends DurableObject {
     ev.invites = inv;
     await this.ctx.storage.put('event', ev);
     return json({ sent, failed, invites: inv, ...(failed ? { error: `${failed} email${failed === 1 ? '' : 's'} didn’t send. Press Send again to try those.` } : {}) });
+  }
+
+  // ---- member sign-ups (signup.js): each one under its own key j:<id>; ev.signupN keeps the counts for the public state ----
+  async signups() {
+    if (!this.su) this.su = [...(await this.ctx.storage.list({ prefix: 'j:' })).values()];
+    return this.su;
+  }
+  async putSignup(x) {
+    const list = await this.signups(), i = list.findIndex((y) => y.id === x.id);
+    if (i < 0) list.push(x); else list[i] = x;
+    await this.ctx.storage.put(`j:${x.id}`, x);
+  }
+  // the counts golfers see on the sign-up page (players in, waiting) → changed?
+  async countSignups() {
+    const t = tally(await this.signups()), was = this.ev.signupN || {};
+    if (was.in === t.in && was.wait === t.wait) return false;
+    this.ev.signupN = { in: t.in, wait: t.wait };
+    await this.ctx.storage.put('event', this.ev);
+    return true;
+  }
+  async dropSignups() {
+    const keys = [...(await this.ctx.storage.list({ prefix: 'j:' })).keys()];
+    for (let i = 0; i < keys.length; i += 128) await this.ctx.storage.delete(keys.slice(i, i + 128));
+    this.su = []; delete this.ev.signupN;
+  }
+  // the email a member gets from the club (nothing for a junior event, or when email isn't set up)
+  async mailSignup(x, kind) {
+    const ev = this.ev;
+    if (ev.junior || !this.env.RESEND_API_KEY || (x.n || 0) >= SIGNUP_MAILS) return false;
+    const from = (this.env.MAIL_FROM || 'Flagcast <signin@flagcast.app>').replace(/^.*<([^>]+)>.*$/, '$1');
+    const name = String(ev.club || 'Flagcast').replace(/["<>\r\n,;\\]/g, '').trim().slice(0, 60);
+    const br = brandFor(ev), logo = logoOf(ev);
+    const brand = br.demo ? { demo: true } : { logo: logo && logo.type !== 'image/svg+xml' ? `https://flagcast.app${br.logo}` : '', accent: br.accent, demo: false };
+    try {
+      await sendBatch(this.env, [{ from: `${name}${name === 'Flagcast' ? '' : ' via Flagcast'} <${from}>`, to: x.email, m: EMAILS.signup({ ev, s: x, kind, brand }) }]);
+      x.n = (x.n || 0) + 1; await this.ctx.storage.put(`j:${x.id}`, x);
+      return true;
+    } catch { return false; }
+  }
+  // spots opened up: the waiting list moves up, and each one that's in now gets an email
+  async moveUp() {
+    const up = promote(this.ev.signup, await this.signups());
+    for (const x of up) { await this.ctx.storage.put(`j:${x.id}`, x); await this.mailSignup(x, 'up'); }
+    if (await this.countSignups()) await this.broadcast();
+    return up.length;
+  }
+
+  // a member on the sign-up page (no sign-in: their change link carries a token)
+  async join(b, ip = '') {
+    const ev = this.ev, s = ev.signup || {}, now = Date.now(), list = await this.signups();
+    const mine = b.token ? list.find((x) => x.token && same(x.token, String(b.token))) : null;
+    if (b.op === 'get') {
+      if (!mine) return json({ error: 'That sign-up link isn’t right, or the sign-up was taken off. Ask the club.' }, 404);
+      return json({ signup: forMember(mine) });
+    }
+    // too many from one network (8 an hour) or in all (120 an hour): a wait
+    this.joinHits = (this.joinHits || []).filter((h) => now - h.t < 3600e3);
+    if (['add', 'resend'].includes(b.op)) {
+      if (this.joinHits.filter((h) => h.ip === ip).length >= 8 || this.joinHits.length >= 120) return json({ error: 'Lots of sign-ups right now. Try again in a little while.' }, 429);
+      this.joinHits.push({ ip, t: now });
+    }
+    if (b.op === 'resend') { // lost the email: send the link again (the answer is the same either way)
+      const e = String(b.email || '').trim().toLowerCase();
+      const x = list.find((y) => y.email === e && y.status !== 'out');
+      if (x) await this.mailSignup(x, x.status === 'wait' ? 'wait' : 'in');
+      return json({ ok: true });
+    }
+    if (b.op === 'cancel') {
+      if (!mine) return json({ error: 'That sign-up link isn’t right. Ask the club.' }, 404);
+      if (mine.status !== 'out') { mine.status = 'out'; mine.outAt = now; await this.putSignup(mine); await this.mailSignup(mine, 'out'); await this.moveUp(); if (await this.countSignups()) await this.broadcast(); }
+      return json({ signup: forMember(mine) });
+    }
+    const why = signupClosed(ev, usToday(now));
+    if (why) return json({ error: why }, 403);
+    const e = cleanSignup(b.op === 'change' && mine ? { ...b, email: mine.email } : b, s); // the email can't change (it's who signed up)
+    if (e.error) return json({ error: e.error }, 400);
+    if (b.op === 'change') {
+      if (!mine) return json({ error: 'That sign-up link isn’t right. Ask the club.' }, 404);
+      if (mine.team) return json({ error: 'The club has put you in a group already. To change anything, ask the club.' }, 409);
+      if (mine.status === 'out') return json({ error: 'This sign-up was cancelled. Sign up again from the page.' }, 409);
+      const more = headcount(e) - headcount(mine), left = spotsLeft(s, list);
+      if (mine.status === 'in' && left !== null && more > left) return json({ error: left ? `There’s room for ${left} more player${left === 1 ? '' : 's'}.` : 'The field is full, so you can’t add players. Ask the club.' }, 409);
+      Object.assign(mine, e, { changed: now }); await this.putSignup(mine);
+      if (more < 0) await this.moveUp();
+      if (await this.countSignups()) await this.broadcast();
+      return json({ signup: forMember(mine) });
+    }
+    if (b.op !== 'add') return json({ error: 'Unknown change' }, 400);
+    if (list.some((x) => x.email === e.email && x.status !== 'out')) return json({ error: 'That email is signed up already. Use the link in your email to change it, or press “Email me my link”.', have: true }, 409);
+    if (list.length >= SIGNUP_MAX) return json({ error: 'This tournament has all the sign-ups it can take. Ask the club.' }, 409);
+    if (s.max && headcount(e) > s.max) return json({ error: `The field is ${s.max} players.` }, 400);
+    const left = spotsLeft(s, list);
+    const x = { id: rand(8, 'abcdefghijkmnpqrstuvwxyz23456789'), at: now, ...e, status: left === null || headcount(e) <= left ? 'in' : 'wait', token: rand(24, 'abcdefghijkmnpqrstuvwxyz23456789'), team: '', n: 0 };
+    await this.putSignup(x);
+    await this.countSignups();
+    this.ctx.waitUntil(this.mailSignup(x, x.status));
+    await this.broadcast();
+    return json({ status: x.status, token: x.token, signup: forMember(x) });
+  }
+
+  // the club's side (Teams → Sign-ups):
+  //   { op: 'signups' }                          → { list, tally, settings }   everyone, newest first (no change links)
+  //   { op: 'signup', id, status: 'in'|'wait'|'out' }   let someone in (even past the limit), wait-list or take them off
+  //   { op: 'signup', id, remove: true }         delete it altogether
+  //   { op: 'signupgroups', preview: true }      → { groups }   the groups Make groups would add, nothing changes
+  //   { op: 'signupgroups' }                     the groups go onto Teams (flights by handicap, the next cart numbers)
+  async signupDesk(b) {
+    const ev = this.ev, list = await this.signups();
+    const answer = async () => json({ list: [...list].sort((a, c) => c.at - a.at).map(forDesk), tally: tally(list), settings: ev.signup || cleanSignupSettings(undefined), left: spotsLeft(ev.signup, list) });
+    if (b.op === 'signups') return answer();
+    if (b.op === 'signup') {
+      const x = list.find((y) => y.id === b.id); if (!x) return json({ error: 'That sign-up isn’t there any more.' }, 404);
+      if (b.remove) { this.su = list.filter((y) => y !== x); await this.ctx.storage.delete(`j:${x.id}`); }
+      else if (['in', 'wait', 'out'].includes(b.status) && b.status !== x.status) {
+        const was = x.status; x.status = b.status; await this.putSignup(x);
+        if (was === 'wait' && b.status === 'in') this.ctx.waitUntil(this.mailSignup(x, 'up'));
+      }
+      if (b.remove || b.status === 'out') await this.moveUp();
+      if (await this.countSignups()) await this.broadcast();
+      return answer();
+    }
+    const groups = makeGroups(list, ev.signup?.size || 4);
+    if (b.preview) return json({ groups });
+    if (!groups.length) return json({ error: 'Everyone who signed up is on Teams already.' }, 400);
+    if (ev.teams.length + groups.length > 200) return json({ error: 'That’s more than the 200 teams a tournament can have.' }, 400);
+    const carts = nextCarts(ev.teams, groups.length);
+    const made = cleanSetup({ course: ev.course, teams: groups.map((g, i) => ({ name: g.name, cart: carts[i], start: 1,
+      players: g.players.map((p) => ({ name: p.name, index: p.index, hcp: p.index === null || p.index === undefined ? 0 : Math.round(p.index), guest: p.guest, email: p.email, ghin: p.ghin })) })) }, ev).teams;
+    const fl = flightsFor([...ev.teams, ...made], ev.flights);
+    ev.v = (ev.v || 0) + 1;
+    ev.teams = [...ev.teams, ...made.map((t) => ({ ...t, flight: fl.get(t.id) || t.flight, sv: ev.v }))];
+    groups.forEach((g, i) => { for (const id of g.from) { const x = list.find((y) => y.id === id); if (x) x.team = made[i].id; } });
+    for (const x of list.filter((y) => y.team && groups.some((g) => g.from.includes(y.id)))) await this.ctx.storage.put(`j:${x.id}`, x);
+    await this.ctx.storage.put('event', ev);
+    await this.broadcast();
+    return json({ added: made.length, teams: made.map((t) => t.id), ...(await (await answer()).json()) });
   }
 
   // a golf pro or marshal signs in with the PIN the Manager gave them. Pros run the day; marshals post contest results.

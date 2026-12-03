@@ -67,6 +67,8 @@ export const EMAILS = {
     button: { label: 'Download Flagcast Manager', url: `${SITE}/download/` } }),
   // a player's invite to a tournament (golf.js op 'invite'), from their club: see invite() below
   invite: (x) => invite(x),
+  // a member's sign-up (golf.js join, signup.js): kind 'in' | 'wait' | 'up' (off the waiting list) | 'out' (cancelled)
+  signup: (x) => signupMail(x),
   // Can go live (Admin → Staff): where = 'at Iron Horse GC’s tournaments' and so on
   golive: (where) => ({ subject: 'You can go live on Flagcast', title: 'You can go live',
     lines: [`Flagcast has set you up to stream from your iPhone ${where}.`, 'Get Flagcast Manager on your iPhone and sign in with this email address. You’ll see a Go live screen with your tournaments: pick your hole and press Go live.'],
@@ -118,6 +120,30 @@ function invite({ ev, team, player, brand }) {
     after: ['On the day, that button opens your group’s scorecard, the live leaderboard and the course map, so you can keep score from your phone. The card on your cart does the same.',
       'Want the app? Get Flagcast at flagcast.app/app'],
     note: `${club} added your email for this tournament. It isn’t used for anything else, and it’s deleted 90 days after. Some holes may have cameras: to stay off camera, tell the tournament desk. Privacy: flagcast.app/privacy`,
+    brand: brand && !brand.demo ? { logo: brand.logo || '', accent: brand.accent || '', name: club } : null,
+  };
+}
+
+/**
+ * A member's sign-up email, from their club. x: { ev: { id, name, club, date, schedule, course }, s: { name, players, with, token },
+ *   kind: 'in' | 'wait' | 'up' | 'out', brand }   The button opens their own sign-up (to change or cancel it).
+ */
+function signupMail({ ev, s, kind, brand }) {
+  const club = ev.club || 'Your club', name = ev.name || 'the tournament';
+  const first = String(s.name || '').trim().split(/\s+/)[0];
+  const mates = (s.players || []).map((p) => p.name + (p.guest ? ' (guest)' : '')).join(', ');
+  const rows = [['Date', niceDate(ev.date)], ['Start', startLine(ev.schedule)], ['Course', ev.course?.name || ''],
+    ['Your team', mates ? `${s.name}, ${mates}` : ''], ['Playing with', mates ? '' : s.with ? `You asked for ${s.with}` : '']].filter(([, v]) => v);
+  const T = {
+    in: [`You’re signed up for ${name}`, first ? `You’re in, ${first}` : 'You’re in', `${club} has your sign-up for ${name}. Your group, cart and starting hole come by email before the day.`],
+    wait: [`You’re on the waiting list for ${name}`, 'You’re on the waiting list', `${name} is full right now, so ${club} has put you on the waiting list. If a spot opens up, you move up and we email you straight away.`],
+    up: [`A spot opened up: you’re in ${name}`, first ? `Good news, ${first}: you’re in` : 'Good news: you’re in', `A spot opened up in ${name}, so you’ve moved up from the waiting list. Your group, cart and starting hole come by email before the day.`],
+    out: [`Your sign-up for ${name} is cancelled`, 'Sign-up cancelled', `Your sign-up for ${name} at ${club} is cancelled. Changed your mind? Sign up again from the same page while sign-ups are open.`],
+  }[kind] || [];
+  return {
+    subject: T[0], preview: T[2], title: T[1], lines: [T[2]], rows: kind === 'out' ? [] : rows,
+    button: kind === 'out' ? { label: 'Open the sign-up page', url: `${SITE}/g/${ev.id}/join` } : { label: 'Change or cancel my sign-up', url: `${SITE}/g/${ev.id}/join#t=${s.token}` },
+    note: `You signed up on ${club}’s tournament page. Your email is only used for this tournament, and it’s deleted 90 days after. Privacy: flagcast.app/privacy`,
     brand: brand && !brand.demo ? { logo: brand.logo || '', accent: brand.accent || '', name: club } : null,
   };
 }

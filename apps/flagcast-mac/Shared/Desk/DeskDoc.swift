@@ -149,6 +149,6 @@ extension DeskEvent {
     mutating func apply(setup s: DeskEvent) {
         name = s.name; club = s.club; date = s.date; course = s.course; format = s.format; sideGames = s.sideGames; flights = s.flights
         teams = s.teams; screens = s.screens; cams = s.cams; sponsors = s.sponsors; schedule = s.schedule; pins = s.pins
-        displays = s.displays; fund = s.fund; contests = s.contests; rounds = s.rounds; boardBy = s.boardBy
+        displays = s.displays; fund = s.fund; contests = s.contests; rounds = s.rounds; boardBy = s.boardBy; signup = s.signup
     }
 }

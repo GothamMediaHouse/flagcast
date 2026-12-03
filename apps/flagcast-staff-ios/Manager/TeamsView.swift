@@ -14,6 +14,7 @@ private struct TeamsPage: View {
     @State private var search = ""
     @State private var flight = ""
     @State private var editing: String?
+    @Environment(\.horizontalSizeClass) private var size
 
     private var teams: [DeskTeam] {
         let q = search.lowercased()
@@ -51,6 +52,8 @@ private struct TeamsPage: View {
                 Help("Tap a team for its players, GHIN, handicaps, starting hole, scorer and PIN.")
             }
             if doc.ev.format.isMatch { MatchesCard(doc: doc) }
+            // members sign themselves up; Make groups adds them here (MemberSignups.swift, shared with the Mac)
+            MemberSignupsPanel(doc: doc, compact: size != .regular)
         }
         .sheet(item: Binding(get: { editing.map { EditID(id: $0) } }, set: { editing = $0?.id })) { e in
             if let i = doc.ev.teams.firstIndex(where: { $0.id == e.id }) {

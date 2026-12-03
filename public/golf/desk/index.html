@@ -205,6 +205,14 @@ table.t .n { width: 64px; }
 .inv .tag { display: inline-block; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 99px; background: var(--paper-2); color: var(--muted); white-space: nowrap; }
 .inv .tag.ok { background: #e3efe6; color: #2f6b47; } .inv .tag.new { background: #fbf1cc; color: #7a5d00; }
 .codes .none { color: var(--muted); font-size: 14px; }
+/* Member sign-ups (Teams): the settings, the sign-up link and poster, who signed up, and Make groups */
+.su .grid { margin: 0 0 10px; }
+.su .lnkrow { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; background: var(--paper-2); border-radius: 10px; padding: 8px 10px; margin: 4px 0 12px; }
+.su .lnkrow code { font: 13px var(--f-mono); flex: 1 1 220px; overflow-wrap: anywhere; }
+.su td small { display: block; color: var(--muted); font-size: 12px; }
+.su .tag.wait { background: #fbeed0; color: #7a5a08; } .su .tag.out { background: var(--paper-2); color: var(--muted); text-decoration: line-through; }
+.su .grp { border: 1px solid var(--hairline); border-radius: 10px; padding: 8px 12px; margin: 8px 0; font-size: 14px; }
+.su .grp b { margin-right: 6px; }
 .codes .help { padding: 12px 20px 14px 16px; margin: 0; }
 .gate { max-width: 460px; margin: 60px auto; text-align: center; }
 @media (max-width: 760px) { .link { grid-template-columns: 1fr; } .sponsor { grid-template-columns: 1fr 1fr; } }
@@ -277,6 +285,26 @@ table.t .n { width: 64px; }
 <section id="s-teams" hidden>
   <h2>Teams</h2>
   <p class="help">Each team gets its own scorecard code and QR card. Start hole is for a shotgun start. For a scramble, set the team handicap. Type a player’s Handicap Index (use + for plus handicaps, like +1.2) and pick their tees to have the course handicap worked out; or leave Index empty and type the course handicap yourself. A player’s email is optional: it’s for the email invite on Overview, and golfers never see it.</p>
+  <div class="raised lb codes inv su" id="suBox" style="margin-top:14px">
+    <div class="h"><span>Member sign-ups</span><label style="display:flex;gap:8px;align-items:center;font-size:14px;font-weight:600">Let members sign up
+      <select id="su-on" style="width:auto"><option value="">Off</option><option value="1">On</option></select></label></div>
+    <div class="b">
+      <p class="help" style="margin-top:0">Members sign themselves up (on their own or as a team) from the tournament’s sign-up page, so you don’t have to type everyone in. They’re in straight away until the field is full, then on a waiting list. Make groups puts them on Teams below, with flights and cart numbers, ready for the cart cards and email invites.</p>
+      <div id="suSet">
+      <div class="grid">
+        <label class="f">Sign-ups close (last day)<input id="su-closes" type="date"></label>
+        <label class="f">Most players (empty = no limit)<input id="su-max" type="number" min="0" max="800" placeholder="No limit"></label>
+        <label class="f">Members sign up<select id="su-as"><option value="any">On their own or as a team</option><option value="solo">On their own (the club makes the groups)</option><option value="team">As a full or part team</option></select></label>
+        <label class="f">Players a group<select id="su-size"><option value="4">4</option><option value="3">3</option><option value="2">2</option></select></label>
+        <label class="f">Ask for GHIN number<select id="su-ghin"><option value="">No</option><option value="1">Yes (optional for them)</option></select></label>
+        <label class="f">Guests in a team<select id="su-guests"><option value="1">Allowed</option><option value="">Members only</option></select></label>
+        <label class="f" style="grid-column:1/-1">Note for players (entry fee, dress code…)<input id="su-note" maxlength="200" placeholder="Entry $95, pay in the pro shop"></label>
+      </div>
+      <div class="lnkrow"><code id="suLink"></code><button class="btn" id="suCopy" type="button">Copy link</button><button class="btn" id="suPoster" type="button">Print QR poster</button><a class="btn" id="suOpen" target="_blank" rel="noopener">Open the page</a></div>
+      </div>
+      <div id="suList"></div>
+    </div>
+  </div>
   <div class="scroll" style="margin-top:12px"><table class="t" id="teams"></table></div>
   <div class="row"><button class="btn" id="addTeam">Add team</button><button class="btn" id="pasteBtn">Paste from a spreadsheet</button></div>
   <div id="removedTeams" class="help" hidden style="margin-top:10px"></div>
@@ -342,7 +370,7 @@ table.t .n { width: 64px; }
     <label class="f">Seconds on each page<input id="f-secs" type="number" min="5" max="60"></label>
     <label class="f">Rows on each leaderboard page<input id="f-rows" type="number" min="5" max="20"></label>
     <label class="f">Show gross skins<select id="f-skins"><option value="">No</option><option value="1">Yes</option></select></label>
-    <label class="f">Leaderboard side column<select id="f-side"><option value="1">On: moving up, birdies, contest leaders</option><option value="">Off: the leaderboard only</option></select></label>
+    <label class="f">Leaderboard side column<select id="f-tvside"><option value="1">On: moving up, birdies, contest leaders</option><option value="">Off: the leaderboard only</option></select></label>
     <label class="f">Background<select id="f-bg"><option value="club">The club’s colour</option><option value="black">Plain black</option></select></label>
   </div>
   <label class="f" style="margin-top:14px">Ticker text along the bottom<input id="f-ticker" placeholder="Lunch is served at the turn. Awards at 3 PM in the tent."></label>
@@ -431,7 +459,9 @@ const rid = () => Math.random().toString(36).slice(2, 8);
 const desk = (op, extra = {}) => post('desk', { key, op, ...extra });
 
 function setDirty(on = true) {
+  const was = dirty;
   dirty = on; $('save').disabled = !on;
+  if (was !== on && tab === 'teams') drawSignups();
   $('sstate').classList.toggle('dirty', on);
   $('sstateT').textContent = on ? 'Unsaved changes' : EV && EV.locked ? 'Results locked' : 'Saved';
   if (tab === 'overview') drawInvites();
@@ -453,6 +483,7 @@ function showTab(t) {
   if (tab === 'report') drawReport();
   if (tab === 'pins') drawPins();
   if (tab === 'pace') drawPace();
+  if (tab === 'teams') loadSignups();
   if (tab === 'map' && !$('mapFrame').src) $('mapFrame').src = `/g/${eventId()}/map?embed#${key}`;
   if (tab === 'groups' && !$('groupsFrame').src) $('groupsFrame').src = `/g/${eventId()}/map?embed#${key}&groups`;
   scrollTo(0, 0);
@@ -615,6 +646,73 @@ document.addEventListener('click', async (e) => {
 });
 document.addEventListener('input', (e) => { if (e.target.dataset && e.target.dataset.pk === 'email') e.target.classList.toggle('bad', !!e.target.value.trim() && !okEmail(e.target.value)); });
 
+// ---- Member sign-ups (Teams): settings save with the setup; the list comes from the server ----
+var SU = null, suGroups = null, suBusy = false; // var: setDirty can draw before this line runs
+const joinUrl = () => `${location.origin}/g/${eventId()}/join`;
+function showSignups() {
+  $('suSet').hidden = !$('su-on').value;
+  $('suLink').textContent = joinUrl().replace(/^https?:\/\//, ''); $('suOpen').href = joinUrl();
+  drawSignups();
+}
+$('su-on').addEventListener('change', showSignups);
+$('suCopy').onclick = async () => { try { await navigator.clipboard.writeText(joinUrl()); toast('Sign-up link copied. Paste it into the club’s email or newsletter.'); } catch { prompt('The sign-up link:', joinUrl()); } };
+$('suPoster').onclick = () => open(`${joinUrl()}#poster`, '_blank');
+async function loadSignups() { try { SU = await desk('signups'); } catch (e) { SU = null; } drawSignups(); }
+const suWhen = (t) => { const d = new Date(t), today = new Date(); return d.toDateString() === today.toDateString() ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : d.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }); };
+const suHi = (v) => (v === null || v === undefined || v === '' ? '–' : v < 0 ? `+${-v}` : String(v));
+function drawSignups() {
+  const box = $('suList'); if (!box || !EV) return;
+  if (!SU) { box.innerHTML = ''; return; }
+  const L = SU.list || [], t = SU.tally || {}, left = SU.left, onTeams = new Set(EV.teams.map((x) => x.id));
+  if (!L.length) { box.innerHTML = $('su-on').value ? `<p class="help">Nobody has signed up yet. Share the link above, or print the poster.</p>` : ''; return; }
+  const todo = L.filter((x) => x.status === 'in' && !x.team).length;
+  const status = (x) => x.status === 'wait' ? '<span class="tag wait">Waiting list</span>' : x.status === 'out' ? '<span class="tag out">Cancelled</span>'
+    : x.team ? (onTeams.has(x.team) ? '<span class="tag ok">On Teams</span>' : '<span class="tag">Team taken off</span>') : '<span class="tag new">In</span>';
+  const row = (x) => `<tr><td><b>${esc(x.name)}</b><small>${esc(x.email)}${x.ghin ? ` · GHIN ${esc(x.ghin)}` : ''}</small><small>${esc(suWhen(x.at))}</small></td>
+    <td>${x.players.length ? x.players.map((p) => esc(p.name) + (p.guest ? ' <small style="display:inline">(guest)</small>' : '')).join(', ') : '<span class="help">On their own</span>'}${x.with ? `<small>Asked to play with ${esc(x.with)}</small>` : ''}${x.status === 'out' && x.team ? '<small style="color:var(--red)">Cancelled after the groups were made: take them off Teams</small>' : ''}</td>
+    <td class="mono">${[x.index, ...x.players.map((p) => p.index)].map(suHi).join(' · ')}</td>
+    <td>${status(x)}</td>
+    <td style="text-align:right;white-space:nowrap">${x.status === 'wait' ? `<button class="btn" data-su="${x.id}" data-to="in">Let in</button>` : ''}
+      ${x.status === 'in' && !x.team ? `<button class="btn" data-su="${x.id}" data-to="wait">To waiting list</button>` : ''}
+      ${x.status !== 'out' && !x.team ? `<button class="btn danger" data-su="${x.id}" data-to="out">Take off</button>` : ''}
+      ${x.status === 'out' ? `<button class="btn danger" data-su="${x.id}" data-del="1">Delete</button>` : ''}</td></tr>`;
+  box.innerHTML = `<div class="nums"><div><b>${t.in || 0}${$('su-max').value ? ` of ${Number($('su-max').value)}` : ''}</b><span>players in${left !== null && left !== undefined ? ` · ${left} spot${left === 1 ? '' : 's'} left` : ''}</span></div>
+      <div><b>${t.teams || 0}</b><span>teams signed up</span></div><div><b>${t.solo || 0}</b><span>players on their own</span></div><div><b>${t.wait || 0}</b><span>on the waiting list</span></div></div>
+    <div class="acts">${dirty ? '<span class="help">Save your changes first.</span>' : `<button class="btn primary" id="suMake" ${todo && !suBusy ? '' : 'disabled'}>${todo ? `Make groups from ${todo} sign-up${todo === 1 ? '' : 's'}` : 'Everyone who’s in is on Teams'}</button>`}
+      <button class="btn" id="suCsv">Download the list</button><button class="btn" id="suReload">Refresh</button></div>
+    ${suGroups ? `<div class="sure"><b>Add ${suGroups.length} group${suGroups.length === 1 ? '' : 's'} to Teams?</b>
+      <p class="help" style="margin:4px 0 8px">Teams that signed up together stay together, open spots are filled, and players on their own go with who they asked for, then into groups with a mix of handicaps. Each group gets the next cart number and a flight from its handicaps${EV.flights.length > 1 ? ` (${esc(EV.flights.join(', '))})` : ''}. You can change anything on Teams afterwards.</p>
+      ${suGroups.map((g) => `<div class="grp"><b>${esc(g.name)}</b>${g.players.map((p) => `${esc(p.name)}${p.index !== null && p.index !== undefined ? ` <span style="color:var(--muted)">${suHi(p.index)}</span>` : ''}`).join(', ')}</div>`).join('')}
+      <div class="acts"><button class="btn primary" id="suYes" ${suBusy ? 'disabled' : ''}>${suBusy ? 'Adding…' : `Add ${suGroups.length} group${suGroups.length === 1 ? '' : 's'} to Teams`}</button><button class="btn" id="suNo">Cancel</button></div></div>` : ''}
+    <div class="scroll"><table><tr><th style="text-align:left">Who</th><th style="text-align:left">Playing with</th><th style="text-align:left">Index</th><th></th><th></th></tr>${L.map(row).join('')}</table></div>`;
+}
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('#suList button'); if (!b || !EV) return;
+  if (b.id === 'suReload') return loadSignups();
+  if (b.id === 'suNo') { suGroups = null; return drawSignups(); }
+  if (b.id === 'suCsv') {
+    const rows = [['Signed up', 'Status', 'Name', 'Email', 'Handicap Index', 'GHIN', 'Players', 'Asked to play with']]
+      .concat((SU?.list || []).map((x) => [new Date(x.at).toLocaleString(), x.status === 'wait' ? 'Waiting list' : x.status === 'out' ? 'Cancelled' : 'In', x.name, x.email, x.index ?? '', x.ghin || '',
+        x.players.map((p) => p.name + (p.guest ? ' (guest)' : '') + (p.index !== null && p.index !== undefined ? ` ${suHi(p.index)}` : '')).join('; '), x.with || '']));
+    return csv(fileName('sign-ups'), rows);
+  }
+  if (b.id === 'suMake') { try { suGroups = (await desk('signupgroups', { preview: true })).groups; } catch (err) { toast(err.message); } return drawSignups(); }
+  if (b.id === 'suYes') {
+    suBusy = true; drawSignups();
+    try {
+      const r = await desk('signupgroups'); SU = r; suGroups = null;
+      EV = await desk('get'); fill();
+      toast(`Added ${r.added} group${r.added === 1 ? '' : 's'} to Teams with cart numbers and flights. Print the cart cards from Links & cart cards.`);
+    } catch (err) { toast(err.message); }
+    suBusy = false; return drawSignups();
+  }
+  if (b.dataset.su) {
+    b.disabled = true;
+    try { SU = await desk('signup', b.dataset.del ? { id: b.dataset.su, remove: true } : { id: b.dataset.su, status: b.dataset.to }); } catch (err) { toast(err.message); }
+    drawSignups();
+  }
+});
+
 // ---- form <-> setup ----
 // multi-day: a date for each round, and how the leaderboard adds them up
 function showRounds() {
@@ -640,9 +738,13 @@ function fill() {
   $('f-type').value = EV.format.type; $('f-count').value = EV.format.count; $('f-allow').value = EV.format.allowance; $('f-show').value = EV.format.show; $('f-nine').value = EV.format.nine || '';
   $('f-flights').value = EV.flights.join(', '); $('f-side').value = EV.sideGames === false ? '' : '1';
   $('f-title').value = EV.screens.title || ''; $('f-secs').value = EV.screens.seconds; $('f-rows').value = EV.screens.rows; $('f-skins').value = EV.screens.skins ? '1' : '';
-  $('f-side').value = EV.screens.side === false ? '' : '1'; $('f-bg').value = EV.screens.bg === 'black' ? 'black' : 'club';
+  $('f-tvside').value = EV.screens.side === false ? '' : '1'; $('f-bg').value = EV.screens.bg === 'black' ? 'black' : 'club';
   $('f-ticker').value = EV.screens.ticker || '';
   $('f-fund').value = EV.fund.on ? '1' : ''; $('f-fundLabel').value = EV.fund.label; $('f-goal').value = EV.fund.goal || ''; $('f-give').value = EV.fund.give; $('raised').value = EV.fund.raised || '';
+  const su = EV.signup || {};
+  $('su-on').value = su.on ? '1' : ''; $('su-closes').value = su.closes || ''; $('su-max').value = su.max || ''; $('su-as').value = su.as || 'any';
+  $('su-size').value = String(su.size || 4); $('su-ghin').value = su.ghin ? '1' : ''; $('su-guests').value = su.guests === false ? '' : '1'; $('su-note').value = su.note || '';
+  showSignups();
   showFormat(); setMapLinks(); drawCourse(); drawPhotos(); drawTees(); drawTeams(); drawContests(); drawCams(); drawSponsors(); drawStaff(); drawLock();
 }
 function read() {
@@ -654,7 +756,9 @@ function read() {
     match: $('f-match').value, cup: { on: !!$('f-cup').value, a: val('f-cupA') || 'Reds', b: val('f-cupB') || 'Blues' }, indiv: !!$('f-indiv').value };
   EV.flights = val('f-flights').split(',').map((s) => s.trim()).filter(Boolean);
   EV.sideGames = !!$('f-side').value;
-  EV.screens = { title: val('f-title'), seconds: Number($('f-secs').value) || 12, rows: Number($('f-rows').value) || 10, skins: !!$('f-skins').value, ticker: val('f-ticker'), side: !!$('f-side').value, bg: $('f-bg').value };
+  EV.screens = { title: val('f-title'), seconds: Number($('f-secs').value) || 12, rows: Number($('f-rows').value) || 10, skins: !!$('f-skins').value, ticker: val('f-ticker'), side: !!$('f-tvside').value, bg: $('f-bg').value };
+  EV.signup = { on: !!$('su-on').value, closes: val('su-closes'), max: Number($('su-max').value) || 0, as: $('su-as').value, size: Number($('su-size').value) || 4,
+    ghin: !!$('su-ghin').value, guests: !!$('su-guests').value, note: val('su-note') };
   EV.fund = { ...EV.fund, on: !!$('f-fund').value, label: val('f-fundLabel'), goal: Number($('f-goal').value) || 0, give: val('f-give') };
 }
 document.addEventListener('input', (e) => { if (e.target.closest('#s-setup, #s-teams, #s-screens, #s-contests') && !e.target.closest('.entries, [data-sp="tvs"], #addtv') && !['flash', 'raised', 'paste', 'cq'].includes(e.target.id)) setDirty(); });

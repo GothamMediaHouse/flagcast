@@ -10,6 +10,7 @@ struct TeamsView: View {
     @State private var pasting = false
     @State private var printing = false
     @State private var pairing = false
+    @State private var signups = false
 
     private var shown: [DeskTeam] {
         let q = nav.search.trimmingCharacters(in: .whitespaces).lowercased()
@@ -32,6 +33,7 @@ struct TeamsView: View {
             if doc.ev.format.isMatch {
                 Button { pairing = true } label: { Label("Matches (\(doc.ev.matches.count))", systemImage: "person.2.badge.gearshape") }.buttonStyle(GlassButton())
             }
+            Button { signups = true } label: { Label(doc.ev.signup.on ? "Sign-ups · on" : "Member sign-ups", systemImage: "person.crop.circle.badge.plus") }.buttonStyle(GlassButton())
             Button("Import from a spreadsheet") { pasting = true }.buttonStyle(GlassButton())
             Button { printing = true } label: { Label("Cart cards", systemImage: "printer") }.buttonStyle(GlassButton())
             Button { add() } label: { Label("Add team", systemImage: "plus") }.buttonStyle(GlassButton()).keyboardShortcut("t", modifiers: [.command, .shift])
@@ -49,6 +51,7 @@ struct TeamsView: View {
         .sheet(isPresented: $pasting) { PasteTeamsSheet(doc: doc) }
         .sheet(isPresented: $printing) { CartCardsSheet(doc: doc) }
         .sheet(isPresented: $pairing) { MatchesSheet(doc: doc) }
+        .sheet(isPresented: $signups) { MemberSignupsSheet(doc: doc) }
         .onAppear { if selection == nil { selection = shown.first?.id } }
     }
 
@@ -343,5 +346,26 @@ struct PhotoSegments: View {
             }
         }
         .padding(2).background(Color.white.opacity(0.85), in: RoundedRectangle(cornerRadius: 7))
+    }
+}
+
+/// Member sign-ups (MemberSignups.swift) in a sheet over Teams, with its own Save for the settings
+struct MemberSignupsSheet: View {
+    @Bindable var doc: DeskDoc
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        VStack(spacing: 0) {
+            ScrollView { MemberSignupsPanel(doc: doc).padding(20) }
+            Divider()
+            HStack {
+                if let n = doc.notice { Text(n).font(.callout).foregroundStyle(FC.muted).lineLimit(2) }
+                Spacer()
+                if doc.dirty { Button(doc.saving ? "Saving…" : "Save") { Task { await doc.save() } }.keyboardShortcut("s", modifiers: .command).disabled(doc.saving) }
+                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
+            }
+            .padding(14)
+        }
+        .frame(minWidth: 760, idealWidth: 880, minHeight: 560, idealHeight: 760)
+        .background(FC.paper)
     }
 }

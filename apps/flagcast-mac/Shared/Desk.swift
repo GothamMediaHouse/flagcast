@@ -145,6 +145,8 @@ struct DeskEvent: Codable, Hashable {
     /// multi-day: each round's date (two to four; empty = one day; round 1's is date) and how the leaderboard adds them up
     var rounds: [RoundDay] = []
     var boardBy = "total"
+    /// member sign-ups (signup.js): the club's settings; who signed up comes with its own ops (MemberSignups.swift)
+    var signup = SignupSettings()
     // the rest: read only here, changed with their own ops
     var id = "", key = ""
     /// the setup version this copy was loaded at: Save sends it, so the server keeps what changed since (golf.js mergeTeams)
@@ -165,7 +167,7 @@ struct DeskEvent: Codable, Hashable {
     enum CodingKeys: String, CodingKey {
         case name, club, date, course, format, sideGames, flights, teams, matches, screens, cams, sponsors, schedule, pins, displays, fund, contests, logo
         case id, key, locked, aces, map, live, scenes, replays, news, stats, log, photos, v, invites
-        case rounds, boardBy, round
+        case rounds, boardBy, round, signup
     }
     init() {}
     init(from d: Decoder) throws {
@@ -191,6 +193,7 @@ struct DeskEvent: Codable, Hashable {
         photos = (try? c.decodeIfPresent(Photos.self, forKey: .photos)) ?? Photos()
         invites = (try? c.decodeIfPresent([String: Lenient<InviteMark>].self, forKey: .invites))?.compactMapValues(\.value) ?? [:]
         rounds = c.list(.rounds); boardBy = c.str(.boardBy) == "round" ? "round" : "total"; round = Int(c.dbl(.round, 0))
+        signup = (try? c.decodeIfPresent(SignupSettings.self, forKey: .signup)) ?? SignupSettings()
     }
     /// Only the setup goes back on Save; cleanSetup ignores anything else.
     func encode(to e: Encoder) throws {
@@ -205,6 +208,7 @@ struct DeskEvent: Codable, Hashable {
         // multi-day: round 1 is the tournament's date
         var rs = rounds; if rs.count > 1 { rs[0].date = date } else { rs = [] }
         try c.encode(rs, forKey: .rounds); try c.encode(boardBy, forKey: .boardBy)
+        try c.encode(signup, forKey: .signup)
     }
     /// The setup as JSON, for comparing (unsaved changes) and for Save.
     var setupData: Data { (try? Self.encoder.encode(self)) ?? Data() }
