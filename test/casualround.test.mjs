@@ -58,6 +58,40 @@ ok('a course from the list brings its tees, handicaps and where it is; back nine
 r = await post('/golf/api/round', { course: { id: 'not a course!' }, players: [{ name: 'Matt' }] }, '10.0.0.3');
 assert.equal(r.status, 400); ok('a bad course id is turned away');
 
+// GPS: a club's own hole map of the same course is used (it was checked by a person)
+const t0 = Date.now(), cname = `Map Test Links ${t0}`;
+const cl = await post('/golf/api/club/admin', { pass: '', op: 'create', name: `Map club ${t0}`, credits: -1 }, '10.0.0.4');
+assert.equal(cl.status, 200, JSON.stringify(cl.j));
+const clubId = cl.j.club?.id || cl.j.id || (cl.j.clubs || []).find((x) => x.name === `Map club ${t0}`)?.id;
+assert.ok(clubId, 'club made: ' + JSON.stringify(cl.j).slice(0, 200));
+const tn = await post('/golf/api/new', { pass: 'x', name: 'Club day', club: clubId }, '10.0.0.4');
+assert.equal(tn.status, 200, JSON.stringify(tn.j));
+const cur = (await post(`/golf/api/${tn.j.id}/desk`, { key: tn.j.key, op: 'get' })).j;
+assert.equal((await post(`/golf/api/${tn.j.id}/desk`, { key: tn.j.key, op: 'save', setup: { ...cur, course: { ...cur.course, name: cname, at: { lat: 40.5, lng: -73.5 } } } })).status, 200);
+const holes = Object.fromEntries(Array.from({ length: 18 }, (_, i) => [i + 1, { tee: [40.5 + i * 1e-3, -73.5], m: [40.5 + i * 1e-3, -73.497] }]));
+assert.equal((await post(`/golf/api/${tn.j.id}/desk`, { key: tn.j.key, op: 'map', map: { holes } })).status, 200);
+await new Promise((ok) => setTimeout(ok, 500)); // the club keeps it in the background
+r = await post('/golf/api/round', { course: { name: cname, at: [40.5005, -73.5005] }, players: [{ name: 'Matt' }] }, '10.0.0.5');
+assert.equal(r.status, 200, JSON.stringify(r.j));
+s = await state(r.j.id);
+assert.equal(Object.keys(s.map?.holes || {}).length, 18, 'the club’s map'); assert.deepEqual(s.course.at, { lat: 40.5005, lng: -73.5005 });
+r = await post('/golf/api/round', { course: { name: cname }, players: [{ name: 'Matt' }] }, '10.0.0.5');
+s = await state(r.j.id); assert.equal(Object.keys(s.map?.holes || {}).length, 18);
+ok('a club’s hole map of the same course (nearby, or by name) gives the round its GPS');
+r = await post('/golf/api/round', { course: { name: `Nowhere ${t0}` }, players: [{ name: 'Matt' }] }, '10.0.0.5');
+s = await state(r.j.id); assert.ok(!s.map || !Object.keys(s.map.holes || {}).length); assert.equal(s.course.at, null);
+ok('no map anywhere: the round still starts');
+const later = `Later Links ${t0}`;
+r = await post('/golf/api/round', { course: { name: later }, players: [{ name: 'Matt' }] }, '10.0.0.6');
+const lateId = r.j.id;
+// the club maps that course after the round started (its Setup now has that course name)
+const cur2 = (await post(`/golf/api/${tn.j.id}/desk`, { key: tn.j.key, op: 'get' })).j;
+assert.equal((await post(`/golf/api/${tn.j.id}/desk`, { key: tn.j.key, op: 'save', setup: { ...cur2, course: { ...cur2.course, name: later } } })).status, 200);
+await new Promise((ok) => setTimeout(ok, 500));
+await state(lateId); await new Promise((ok) => setTimeout(ok, 800));
+s = await state(lateId); assert.equal(Object.keys(s.map?.holes || {}).length, 18, 'filled in the background');
+ok('a round that started with no map gets one in the background when a phone opens it');
+
 // too many from one network
 const ip = '10.0.0.9'; let last;
 for (let i = 0; i < 7; i++) last = await post('/golf/api/round', { course: { name: `Course ${i}` }, players: [{ name: 'Matt' }] }, ip);

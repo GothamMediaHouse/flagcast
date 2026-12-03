@@ -2,7 +2,7 @@
 // Flagcast course list or GolfCourseAPI) and this gets its scorecard (par, yards, stroke index), every set of tees
 // with rating and slope, where it is, and its hole map (tee, green, hazards, doglegs) from OpenStreetMap. The club
 // keeps it (clubs.card and clubs.course), so each of its new tournaments starts with the course already in.
-//   clubCourse(env, { id, tee }) → { card: { name, at, holes, tees }, map: { holes, src } | null, note }
+//   clubCourse(env, { id, tee }) → { card: { name, at, holes, tees }, map: { holes, src } | null, note, from: 'list' | 'osm' | '' }
 import { fetchGolf, buildMap, OSM_CREDIT } from './public/golf/osm.js';
 
 const ID = /^(fc-[a-z0-9-]{1,40}|[A-Za-z0-9_-]{1,32})$/;
@@ -52,13 +52,13 @@ export async function clubCourse(env, ref, { look, osm = fetchGolf } = {}) {
   if (!card) throw new Error('That course has no scorecard in the lookup. Add the club without it, and type the numbers in a tournament’s Setup.');
   const nine = card.nine ? ' (a 9-hole card: holes 1–9)' : '';
   // a Flagcast course-list course brings its own hole map
-  if (c.map?.holes && Object.keys(c.map.holes).length) return { card, map: c.map, note: `Course added: ${card.name}, ${card.tee} tees${nine}, with its hole map from the Flagcast course list.` };
+  if (c.map?.holes && Object.keys(c.map.holes).length) return { card, map: c.map, from: 'list', note: `Course added: ${card.name}, ${card.tee} tees${nine}, with its hole map from the Flagcast course list.` };
   if (!card.at) return { card, map: null, note: `Course added: ${card.name}, ${card.tee} tees${nine}. The lookup doesn’t say where it is, so map the holes in Course map.` };
   let got;
   try { got = buildMap(await osm(boxAround(card.at)), [card.at.lat, card.at.lng]); }
   catch { return { card, map: null, note: `Course added: ${card.name}, ${card.tee} tees${nine}. The map service didn’t answer, so open Course map and press Fill In the Holes.` }; }
   if (!got.found.length) return { card, map: null, note: `Course added: ${card.name}, ${card.tee} tees${nine}. Its holes aren’t on OpenStreetMap, so map them by hand in Course map.` };
   const missing = Array.from({ length: card.nine ? 9 : 18 }, (_, i) => i + 1).filter((k) => !got.found.includes(k));
-  return { card, map: { holes: got.holes, src: 'osm' },
+  return { card, map: { holes: got.holes, src: 'osm' }, from: 'osm',
     note: `Course added: ${card.name}, ${card.tee} tees${nine}, and ${got.found.length} holes mapped from OpenStreetMap.${missing.length ? ` Not on the map: ${missing.join(', ')}. Place those in Course map.` : ''} Check each hole. ${OSM_CREDIT}.` };
 }

@@ -161,6 +161,19 @@ export class FlagcastClubs extends DurableObject {
       if (old.src !== c.src) this.libPut({ ...c, map: c.map || old.map || null }, '', 0);
     }
   }
+  // a club's own hole map of this course { name, at }: the club's course is within 2 km of it, or has the same name
+  clubMapFor(card) {
+    const at = card?.at && Number.isFinite(+card.at.lat) && Number.isFinite(+card.at.lng) ? card.at : null, id = slug(card?.name || '');
+    const near = (a) => { const k = Math.PI / 180, x = (a.lng - at.lng) * k * Math.cos(at.lat * k), y = (a.lat - at.lat) * k; return Math.hypot(x, y) * 6371000 < 2000; };
+    let best = null;
+    for (const c of this.all("SELECT card, course FROM clubs WHERE course IS NOT NULL AND card IS NOT NULL AND COALESCE(status, '') NOT IN ('deleted', 'purged') LIMIT 500")) {
+      let k, m; try { k = JSON.parse(c.card); m = JSON.parse(c.course); } catch { continue; }
+      const n = Object.keys(m?.holes || {}).length; if (!n) continue;
+      const same = (at && k?.at && Number.isFinite(+k.at.lat) && near({ lat: +k.at.lat, lng: +k.at.lng })) || (id !== 'fc-' && slug(k?.name || '') === id);
+      if (same && (!best || n > best.n)) best = { m, n };
+    }
+    return best ? { holes: best.m.holes, src: best.m.src || '' } : null;
+  }
   // a course as the library keeps it: course { holes, tees, at } (a tournament's or a club's card), map { holes, src } or null
   libEntry(name, c, map, club, city, state, src) {
     const holes = (c.holes || []).map((h) => ({ par: h.par, yds: h.yds || null, hcp: h.hcp }));
@@ -548,8 +561,10 @@ export class FlagcastClubs extends DurableObject {
       const card = b.card && Array.isArray(b.card.holes) ? b.card : null;
       if (!card) this.fail('Pick a course.');
       const id = rand(8, 'abcdefghijkmnpqrstuvwxyz23456789'), name = clip(card.name, 80) || 'Golf round';
+      // the hole map: the course list's, else a club's map of this course (a person checked it), else OpenStreetMap's
+      const map = (b.from === 'list' ? null : this.clubMapFor(card)) || b.map || null;
       const r = await env.GOLF.get(env.GOLF.idFromName(id)).fetch(new Request(`https://golf/init?id=${id}`, { method: 'POST',
-        body: JSON.stringify({ name, card, map: b.map || null, casual: { players: b.players, nine: b.nine, show: b.show } }) }));
+        body: JSON.stringify({ name, card, map, casual: { players: b.players, nine: b.nine, show: b.show } }) }));
       const j = await r.json().catch(() => ({}));
       if (!r.ok) return json({ error: j.error || 'That didn’t work. Try again.' }, r.status);
       this.sql.exec('INSERT INTO events (id, club, key, name, created, casual) VALUES (?, NULL, ?, ?, ?, 1)', id, j.key, name, now);
@@ -560,6 +575,8 @@ export class FlagcastClubs extends DurableObject {
       }
       return json({ ...j, name });
     }
+    // a casual round with no hole map yet (golf.js casualMap): a club's map of the same course, if there is one. Never from the web
+    if (op === 'course-map') return json({ map: this.clubMapFor({ name: b.name, at: b.at }) });
     if (op === 'new') {
       const name = clip(b.name, 80);
       let club = null;

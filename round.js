@@ -4,7 +4,10 @@
 // since there's no club. The daily tidy wipes a casual round CASUAL_DAYS after its day (privacy.js).
 //   POST /golf/api/round { course, nine: '' | 'front' | 'back', show: 'net' | 'gross', players: [{ name, index }] }
 //     course: { id, tee, city?, state? }  a course from GET /golf/api/courses (tee = its place in that course's tees)
-//          or { name, pars: [18 numbers] } a course typed in (no lookup, no hole map)
+//          or { name, pars: [18 numbers], at?: [lat, lng] } a course typed in (no lookup). at: where the phone was, so
+//             the hole map can come from a club's map or OpenStreetMap
+// The hole map (for GPS): the course list's, else a Flagcast club's map of the same course (checked by a person), else
+// OpenStreetMap's. A round that starts with none keeps trying in the background (golf.js casualMap).
 //     → { id, key, code, team, name, note }   key: this phone's desk key for the round (kept on the phone)
 import { clubCourse } from './clubcourse.js';
 
@@ -40,7 +43,9 @@ export function cleanRound(b) {
     const pars = Array.isArray(c.pars) ? c.pars.slice(0, 18).map(Number) : [];
     if (pars.length && (pars.length !== 18 || pars.some((p) => !Number.isInteger(p) || p < 3 || p > 6))) return { error: 'Each hole’s par is 3, 4, 5 or 6.' };
     const par = pars.length ? pars : [4, 5, 4, 3, 4, 4, 3, 5, 4, 4, 3, 4, 5, 4, 4, 3, 4, 5];
-    course = { card: { name, at: null, holes: par.map((p, i) => ({ n: i + 1, par: p, yds: 0, hcp: HCP[i] })), tees: [] } };
+    const at = Array.isArray(c.at) && c.at.length === 2 && c.at.every((x) => Number.isFinite(Number(x))) && Math.abs(c.at[0]) <= 90 && Math.abs(c.at[1]) <= 180 && (c.at[0] || c.at[1])
+      ? { lat: Math.round(Number(c.at[0]) * 1e6) / 1e6, lng: Math.round(Number(c.at[1]) * 1e6) / 1e6 } : null;
+    course = { card: { name, at, holes: par.map((p, i) => ({ n: i + 1, par: p, yds: 0, hcp: HCP[i] })), tees: [] } };
   }
   return { players, nine, show, course };
 }
@@ -55,16 +60,16 @@ export async function newRound(request, env, find = clubCourse) {
   if (ip && !((await allowed(env, `round-h:${ip}`, ROUND_LIMIT.hour, 60)) && (await allowed(env, `round-d:${ip}`, ROUND_LIMIT.day, 1440)))) {
     return json({ error: 'That’s a lot of new rounds from this network. Try again later, or carry on with the one you started.' }, 429);
   }
-  let card, map = null, note = '', lib = null;
+  let card, map = null, note = '', lib = null, from = '';
   if (r.course.card) card = r.course.card;
   else {
-    try { const got = await find(env, { id: r.course.id, tee: r.course.tee }); card = got.card; map = got.map; note = got.note; }
+    try { const got = await find(env, { id: r.course.id, tee: r.course.tee }); card = got.card; map = got.map; note = got.note; from = got.from || ''; }
     catch (e) { return json({ error: `${e.message || 'The course lookup didn’t work.'} You can type the course in instead.`, typeIn: true }, 502); }
     // a course from the lookup goes in the Flagcast course list (scorecard only), so the next round there needs no lookup
     if (!r.course.id.startsWith('fc-')) lib = { city: r.course.city, state: r.course.state };
     if (card.nine && !r.nine) r.nine = 'front'; // a 9-hole course: its card fills holes 1–9
   }
-  const res = await clubs(new Request(request.url, { method: 'POST', body: JSON.stringify({ card, map, lib, players: r.players, nine: r.nine, show: r.show }) }), env, 'round');
+  const res = await clubs(new Request(request.url, { method: 'POST', body: JSON.stringify({ card, map, from, lib, players: r.players, nine: r.nine, show: r.show }) }), env, 'round');
   const j = await res.json().catch(() => ({}));
   return json(res.ok ? { ...j, note } : j, res.status);
 }

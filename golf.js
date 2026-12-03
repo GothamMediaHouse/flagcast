@@ -22,7 +22,9 @@
 // Pages: /g/<id> live page · /g/<id>/board screens · /g/<id>/desk#<key> desk · /g/<id>/map#<key> course map · /g/<id>/s/<code> cart · /g/<id>/cards QR cards
 import { DurableObject } from 'cloudflare:workers';
 import { defaultHoles, courseHcp, leaderboard, contestNeedsOk, teamBall, CLIP_BACK, paceGoal, paceOrder, dateNow } from './public/golf/core.js';
-import { trackingOn, cleanPin, yds, holeMap } from './public/golf/gps.js';
+import { trackingOn, cleanPin, yds, holeMap, mapped } from './public/golf/gps.js';
+import { fetchGolf, buildMap } from './public/golf/osm.js';
+import { boxAround } from './clubcourse.js';
 import { demoGroups, demoPace } from './demogroups.js';
 import { same, pinProblem, mergeTeams, stamp, keepMatch, PIN_WAIT, PIN_TRIES_IP, PIN_TRIES_ALL } from './setup.js';
 import { clubs, sendBatch } from './clubs.js';
@@ -37,6 +39,7 @@ import { liveCard, cardKey, livePayload, sendLive, TOKEN, LIVE_MAX, LIVE_HOURS }
 import { brandFor, logoOf, cleanLogo, decodeLogo, cleanPhoto, photoLinks, PHOTO_SLOT } from './brand.js';
 
 const ID = /^[a-z0-9]{8}$/;
+export const CASUAL_MAP_WAIT = 10 * 60000, CASUAL_MAP_TRIES = 6; // a casual round's hole map, tried again in the background (casualMap)
 const CODE = /^[A-HJ-NP-Z2-9]{6}$/;
 const rand = (n, abc) => { const b = crypto.getRandomValues(new Uint8Array(n)); return [...b].map((x) => abc[x % abc.length]).join(''); };
 const newId = () => rand(8, 'abcdefghijkmnpqrstuvwxyz23456789');
@@ -504,6 +507,38 @@ export class GolfEvent extends DurableObject {
     return true;
   }
 
+  // a casual round with no hole map (the course had none, or OpenStreetMap didn't answer when it started): try again in
+  // the background when a phone opens it, every CASUAL_MAP_WAIT, up to CASUAL_MAP_TRIES times. A club's map of the same
+  // course first (clubs.js course-map), else OpenStreetMap around the course. With no spot for the course, the group's
+  // first GPS spot stands in for it.
+  async casualMap(osm = fetchGolf) {
+    const ev = this.ev, now = Date.now();
+    if (!ev?.casual || ev.locked || mapped(ev) || this.mapBusy) return false;
+    if ((ev.mapTries || 0) >= CASUAL_MAP_TRIES || now - (ev.mapTry || 0) < CASUAL_MAP_WAIT) return false;
+    let at = ev.course?.at;
+    if (!at) { const w = Object.values(await this.spots()).find((x) => x && x.at); if (w) at = { lat: w.at[0], lng: w.at[1] }; }
+    if (!at && !ev.course?.name) return false;
+    this.mapBusy = true;
+    try {
+      ev.mapTry = now; ev.mapTries = (ev.mapTries || 0) + 1;
+      let map = null, by = 'Club course map';
+      if (this.env.CLUBS) {
+        const r = await this.env.CLUBS.get(this.env.CLUBS.idFromName('directory')).fetch(new Request('https://clubs/course-map', { method: 'POST', body: JSON.stringify({ name: ev.course?.name || '', at }) })).catch(() => null);
+        map = (await r?.json().catch(() => ({})))?.map || null;
+      }
+      if (!map && at) {
+        try { const got = buildMap(await osm(boxAround(at)), [at.lat, at.lng]); if (got.found.length) { map = { holes: got.holes, src: 'osm' }; by = 'OpenStreetMap'; } } catch {}
+      }
+      if (map) {
+        ev.map = { ...cleanMap(map), at: now, by };
+        if (!ev.course.at && at) ev.course.at = at;
+      }
+      await this.ctx.storage.put('event', ev);
+      if (map) await this.broadcast();
+      return !!map;
+    } finally { this.mapBusy = false; }
+  }
+
   async broadcast() {
     const s = JSON.stringify({ t: 'state', s: await this.publicState() });
     for (const w of this.ctx.getWebSockets()) { try { w.send(s); } catch {} }
@@ -598,6 +633,7 @@ export class GolfEvent extends DurableObject {
     }
     const op = url.pathname.split('/').pop();
     if (['state', 'ws', 'score', 'desk', 'where', 'pro', 'tvinfo'].includes(op) && await this.autoRound()) this.ctx.waitUntil(this.broadcast());
+    if (ev.casual && ['state', 'ws', 'where'].includes(op)) this.ctx.waitUntil(this.casualMap().catch(() => {}));
     if (op === 'state') return json(await this.publicState());
     // the logo golfers and the TVs see (the tournament's own, else its club's); none when it shows Flagcast's
     if (op === 'logo') {

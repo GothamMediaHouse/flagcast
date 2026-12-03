@@ -55,7 +55,7 @@ input[type=text], input[type=search], input[inputmode] { width: 100%; min-width:
     <div id="picked" class="picked" hidden><div><b id="cname"></b><small id="cwhere"></small></div><button class="linkbtn" id="change" type="button">Change</button></div>
     <div id="typed" hidden>
       <input type="text" id="tname" placeholder="Course name" maxlength="80">
-      <p class="hint">Tap a hole to change its par.</p>
+      <p class="hint">Tap a hole to change its par. If you’re at the course, allow location when asked, so GPS can find the holes.</p>
       <div class="pars" id="pars"></div>
       <button class="linkbtn" id="backFind" type="button">Find it in the list instead</button>
     </div>
@@ -165,7 +165,14 @@ $('go').addEventListener('click', async () => {
   if (!list.length) return fail('Add at least one player.');
   if (list.some((p) => p.index !== '' && !Number.isFinite(Number(p.index)))) return fail('A handicap index is a number, like 12.4.');
   let c;
-  if (typed) { const name = $('tname').value.trim(); if (!name) return fail('Type the course name.'); c = { name, pars }; }
+  if (typed) {
+    const name = $('tname').value.trim(); if (!name) return fail('Type the course name.'); c = { name, pars };
+    // where the phone is, so the round can find a map of the course for GPS (skipped if the golfer says no)
+    $('go').disabled = true; $('go').textContent = 'Finding the course…';
+    const at = await new Promise((ok) => { if (!navigator.geolocation) return ok(null); const t = setTimeout(() => ok(null), 8000);
+      navigator.geolocation.getCurrentPosition((p) => { clearTimeout(t); ok([p.coords.latitude, p.coords.longitude]); }, () => { clearTimeout(t); ok(null); }, { maximumAge: 600000, timeout: 7000 }); });
+    if (at) c.at = at;
+  }
   else if (course && detail && tee !== null) c = { id: course.id, tee, city: course.city || '', state: course.state || '' };
   else return fail(course ? 'Wait for the tees, or type the course in.' : 'Find your course, or type it in.');
   $('go').disabled = true; $('go').textContent = 'Setting up your round…';

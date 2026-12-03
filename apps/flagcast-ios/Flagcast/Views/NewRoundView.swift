@@ -97,7 +97,7 @@ struct NewRoundView: View {
         VStack(alignment: .leading, spacing: 10) {
             if typing {
                 TextField("Course name", text: $typedName).textFieldStyle(.roundedBorder).font(.body)
-                Text("Tap a hole to change its par.").font(.footnote).foregroundStyle(Color.fcMuted)
+                Text("Tap a hole to change its par. If you’re at the course, allow location when asked, so GPS can find the holes.").font(.footnote).foregroundStyle(Color.fcMuted)
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 5), count: 9), spacing: 5) {
                     ForEach(0..<18, id: \.self) { i in
                         Button { pars[i] = pars[i] >= 5 ? 3 : pars[i] + 1 } label: {
@@ -227,6 +227,12 @@ struct NewRoundView: View {
             let name = typedName.trimmingCharacters(in: .whitespaces)
             guard !name.isEmpty else { error = "Type the course name."; return }
             c = ["name": name, "pars": pars]
+            // where the phone is, so the round can find a map of the course for GPS (turns hole GPS on, as the golfer will want)
+            starting = true
+            let loc = Locator.shared
+            if loc.fix == nil { loc.start() }
+            for _ in 0..<16 where loc.fix == nil && loc.error == nil { try? await Task.sleep(for: .milliseconds(500)) }
+            if let f = loc.fix { c["at"] = [f.at.lat, f.at.lng] }
         } else if let course, let tee {
             c = ["id": course.id, "tee": tee, "city": course.city, "state": course.state]
         } else {
