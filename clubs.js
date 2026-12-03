@@ -152,7 +152,14 @@ export class FlagcastClubs extends DurableObject {
       'ALTER TABLE events ADD COLUMN casual INTEGER DEFAULT 0']) { try { this.sql.exec(q); } catch {} }
     // the Flagcast course library (courselib.js): courses any club can pick in Find the course
     this.sql.exec('CREATE TABLE IF NOT EXISTS library (id TEXT PRIMARY KEY, name TEXT, city TEXT, state TEXT, data TEXT, club TEXT, updated INTEGER)');
-    for (const c of SEED) if (!this.one('SELECT id FROM library WHERE id = ?', c.id)) this.libPut(c, '', 0);
+    // a seed course nobody has saved over (updated 0) picks up a newer scorecard from courselib.js, keeping any hole map it has
+    for (const c of SEED) {
+      const row = this.one('SELECT data, updated FROM library WHERE id = ?', c.id);
+      if (!row) { this.libPut(c, '', 0); continue; }
+      if (row.updated) continue;
+      let old = {}; try { old = JSON.parse(row.data || '{}'); } catch {}
+      if (old.src !== c.src) this.libPut({ ...c, map: c.map || old.map || null }, '', 0);
+    }
   }
   // a course as the library keeps it: course { holes, tees, at } (a tournament's or a club's card), map { holes, src } or null
   libEntry(name, c, map, club, city, state, src) {
