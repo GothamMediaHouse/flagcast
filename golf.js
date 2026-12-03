@@ -25,7 +25,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { defaultHoles, courseHcp, leaderboard, contestNeedsOk, teamBall, CLIP_BACK, paceGoal, paceOrder, dateNow } from './public/golf/core.js';
 import { trackingOn, cleanPin, yds, holeMap, mapped } from './public/golf/gps.js';
-import { fetchGolf, buildMap } from './public/golf/osm.js';
+import { fetchGolf, buildMap, greensOf, greenFor, keepGreens, centre } from './public/golf/osm.js';
 import { boxAround } from './clubcourse.js';
 import { demoGroups, demoPace } from './demogroups.js';
 import { same, pinProblem, mergeTeams, stamp, keepMatch, PIN_WAIT, PIN_TRIES_IP, PIN_TRIES_ALL } from './setup.js';
@@ -42,7 +42,8 @@ import { brandFor, logoOf, cleanLogo, decodeLogo, cleanPhoto, photoLinks, PHOTO_
 import { cleanSignupSettings, signupClosed, cleanEntry as cleanSignup, tally, spotsLeft, promote, forDesk, forMember, headcount, makeGroups, flightsFor, nextCarts, SIGNUP_MAX, SIGNUP_MAILS } from './signup.js';
 
 const ID = /^[a-z0-9]{8}$/;
-export const CASUAL_MAP_WAIT = 10 * 60000, CASUAL_MAP_TRIES = 6; // a casual round's hole map, tried again in the background (casualMap)
+export const CASUAL_MAP_WAIT = 10 * 60000, CASUAL_MAP_TRIES = 6; // a hole map for a tournament without one, tried again in the background (autoMap)
+export const GREEN_TRIES = 3; // the green outlines for a map made before they were kept (autoMap), asked of OpenStreetMap this many times
 const CODE = /^[A-HJ-NP-Z2-9]{6}$/;
 const rand = (n, abc) => { const b = crypto.getRandomValues(new Uint8Array(n)); return [...b].map((x) => abc[x % abc.length]).join(''); };
 const newId = () => rand(8, 'abcdefghijkmnpqrstuvwxyz23456789');
@@ -233,12 +234,15 @@ export function cleanMap(m) {
     const o = { tee: pt(h.tee), f: pt(h.f), m: pt(h.m), b: pt(h.b),
       // the hole's line between the tee and the green (doglegs): where the flyover and course view turn
       line: (Array.isArray(h.line) ? h.line : []).slice(0, 12).map(pt).filter(Boolean),
+      // the green's outline (OpenStreetMap), for the green view: kept only with three or more good points
+      ...((g) => (g.length >= 3 ? { gr: g } : {}))((Array.isArray(h.gr) ? h.gr : []).slice(0, 32).map(pt).filter(Boolean)),
       hz: (Array.isArray(h.hz) ? h.hz : []).slice(0, 12).map((z) => ({ id: clip(z.id, 8) || rand(5, 'abcdefghijkmnpqrstuvwxyz23456789'),
         k: HAZARDS.includes(z.k) ? z.k : 'other', n: clip(z.n, 40), p: pt(z.p), c: pt(z.c) })).filter((z) => z.p) };
     if (o.tee || o.f || o.m || o.b || o.hz.length) holes[n] = o;
   }
   return { holes, src: m?.src === 'osm' ? 'osm' : '' }; // osm: made from OpenStreetMap (credit shown with it)
 }
+
 
 // the setup as the desk sends it, tidied so nothing odd gets stored
 // a Manager saves the whole setup, and one that loaded it before a club TV joined doesn't know that TV: keep the club's
@@ -511,17 +515,19 @@ export class GolfEvent extends DurableObject {
     return true;
   }
 
-  // a casual round with no hole map (the course had none, or OpenStreetMap didn't answer when it started): try again in
+  // A tournament or casual round with no hole map (the course had none, or OpenStreetMap didn't answer): try again in
   // the background when a phone opens it, every CASUAL_MAP_WAIT, up to CASUAL_MAP_TRIES times. A club's map of the same
-  // course first (clubs.js course-map), else OpenStreetMap around the course. With no spot for the course, the group's
-  // first GPS spot stands in for it.
-  async casualMap(osm = fetchGolf) {
+  // course first (clubs.js course-map), else OpenStreetMap around the course. With no spot for the course, a group's
+  // first GPS spot stands in for it (casual rounds only: a tournament's groups may be anywhere before it starts).
+  // A map made before green outlines were kept gets them the same way (GREEN_TRIES times), for the green view.
+  async autoMap(osm = fetchGolf) {
     const ev = this.ev, now = Date.now();
-    if (!ev?.casual || ev.locked || mapped(ev) || this.mapBusy) return false;
+    if (!ev || ev.locked || this.mapBusy) return false;
+    if (mapped(ev)) return this.addGreens(osm);
     if ((ev.mapTries || 0) >= CASUAL_MAP_TRIES || now - (ev.mapTry || 0) < CASUAL_MAP_WAIT) return false;
     let at = ev.course?.at;
-    if (!at) { const w = Object.values(await this.spots()).find((x) => x && x.at); if (w) at = { lat: w.at[0], lng: w.at[1] }; }
-    if (!at && !ev.course?.name) return false;
+    if (!at && ev.casual) { const w = Object.values(await this.spots()).find((x) => x && x.at); if (w) at = { lat: w.at[0], lng: w.at[1] }; }
+    if (!at && !(ev.casual && ev.course?.name)) return false;
     this.mapBusy = true;
     try {
       ev.mapTry = now; ev.mapTries = (ev.mapTries || 0) + 1;
@@ -536,11 +542,40 @@ export class GolfEvent extends DurableObject {
       if (map) {
         ev.map = { ...cleanMap(map), at: now, by };
         if (!ev.course.at && at) ev.course.at = at;
+        if (!ev.casual) this.clubKeeps();
       }
       await this.ctx.storage.put('event', ev);
       if (map) await this.broadcast();
       return !!map;
     } finally { this.mapBusy = false; }
+  }
+  casualMap(osm) { return this.autoMap(osm); }
+
+  // the green outlines for a map that has none: OpenStreetMap's greens around the course, each hole given the one its
+  // middle sits on. Holes OpenStreetMap hasn't drawn a green for keep the drawn green.
+  async addGreens(osm = fetchGolf) {
+    const ev = this.ev, now = Date.now(), holes = Object.values(ev.map?.holes || {});
+    if (!holes.some((h) => (h.m || h.f) && !h.gr)) return false;
+    if ((ev.grTries || 0) >= GREEN_TRIES || now - (ev.grTry || 0) < CASUAL_MAP_WAIT) return false;
+    const m0 = holes.map((h) => h.m || h.f).filter(Boolean), at = ev.course?.at || (m0.length ? { lat: centre(m0)[0], lng: centre(m0)[1] } : null);
+    if (!at) return false;
+    this.mapBusy = true;
+    try {
+      ev.grTry = now; ev.grTries = (ev.grTries || 0) + 1;
+      let greens = [];
+      try { greens = greensOf(await osm(boxAround(at))); } catch {}
+      let added = 0;
+      for (const h of holes) { if (h.gr) continue; const g = greenFor(h, greens); if (g) { h.gr = cleanMap({ holes: { 1: { m: h.m || h.f, gr: g } } }).holes[1].gr; if (h.gr) added++; else delete h.gr; } }
+      if (added) { ev.grTries = GREEN_TRIES; if (!ev.casual) this.clubKeeps(); } // found: done (holes it has no green for stay drawn)
+      await this.ctx.storage.put('event', ev);
+      if (added) await this.broadcast();
+      return added > 0;
+    } finally { this.mapBusy = false; }
+  }
+  // the club keeps the tournament's map, so its next tournament starts mapped
+  clubKeeps() {
+    const ev = this.ev;
+    if (this.env.CLUBS) this.ctx.waitUntil(this.env.CLUBS.get(this.env.CLUBS.idFromName('directory')).fetch(new Request('https://clubs/course', { method: 'POST', body: JSON.stringify({ id: ev.id, key: ev.key, map: ev.map }) })).catch(() => {}));
   }
 
   async broadcast() {
@@ -637,7 +672,7 @@ export class GolfEvent extends DurableObject {
     }
     const op = url.pathname.split('/').pop();
     if (['state', 'ws', 'score', 'desk', 'where', 'pro', 'tvinfo'].includes(op) && await this.autoRound()) this.ctx.waitUntil(this.broadcast());
-    if (ev.casual && ['state', 'ws', 'where'].includes(op)) this.ctx.waitUntil(this.casualMap().catch(() => {}));
+    if (['state', 'ws', 'where'].includes(op)) this.ctx.waitUntil(this.autoMap().catch(() => {}));
     if (op === 'state') return json(await this.publicState());
     // the logo golfers and the TVs see (the tournament's own, else its club's); none when it shows Flagcast's
     if (op === 'logo') {
@@ -1323,9 +1358,9 @@ export class GolfEvent extends DurableObject {
         if (b.screens) ev.live.take = { kind: 'replay', replay: r.id, text: r.label, at: now, secs: num(b.secs, 8, 120, url ? 30 : r.back + 5) };
       }
     } else if (b.op === 'map') { // hole GPS: the whole course map, from the map page (desk link or a pro walking the course)
-      ev.map = { ...cleanMap(b.map), at: now, by: clip(by, 40) };
-      // the club keeps it, so its next tournament starts mapped
-      if (this.env.CLUBS) this.ctx.waitUntil(this.env.CLUBS.get(this.env.CLUBS.idFromName('directory')).fetch(new Request('https://clubs/course', { method: 'POST', body: JSON.stringify({ id: ev.id, key: ev.key, map: ev.map }) })).catch(() => {}));
+      ev.map = { ...keepGreens(cleanMap(b.map), ev.map), at: now, by: clip(by, 40) };
+      ev.grTries = 0; ev.grTry = 0; // a new map: its greens can be looked for again
+      this.clubKeeps(); // the club keeps it, so its next tournament starts mapped
     } else if (b.op === 'pinsheet') { // where the pins are today: one hole { hole, pin } (or spot; null takes it off), or every hole { all: { '<n>': pin } }
       const sheet = {};
       if (b.all && typeof b.all === 'object') {

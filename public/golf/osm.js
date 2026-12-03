@@ -39,7 +39,27 @@ export function simplify(p, tol) {
   return far <= tol ? [a, b] : [...simplify(p.slice(0, at + 1), tol).slice(0, -1), ...simplify(p.slice(at), tol)];
 }
 
-// → { holes: { n: { tee, f, m, b, line, hz } }, found: [n…], unnumbered }
+// a green's outline for the map: corners closer than ~0.6 m to a straight edge dropped, at most GREEN_PTS points,
+// the closing point left off. xy in metres → [lat, lng] with back().
+export const GREEN_PTS = 32;
+export function outline(xy, back) {
+  let p = xy.length > 1 && dist(xy[0], xy[xy.length - 1]) < 0.5 ? xy.slice(0, -1) : xy.slice();
+  if (p.length < 3) return [];
+  // a closed ring: cut it at the corner farthest from the first, and simplify the two halves
+  const k = p.reduce((best, q, i) => (dist(q, p[0]) > dist(p[best], p[0]) ? i : best), 0), src = p;
+  for (let tol = 0.6; tol < 6; tol *= 1.6) {
+    p = [...simplify(src.slice(0, k + 1), tol).slice(0, -1), ...simplify([...src.slice(k), src[0]], tol).slice(0, -1)];
+    if (p.length <= GREEN_PTS) break;
+  }
+  return p.length >= 3 ? p.slice(0, GREEN_PTS).map(back) : [];
+}
+// every green OpenStreetMap has drawn there, as [lat, lng] outlines (for maps made before outlines were kept)
+export function greensOf(elements) {
+  return elements.filter((x) => x.tags?.golf === 'green' && x.geometry && x.geometry.length >= 4).map(pts)
+    .map((p) => { const F = frame(p[0]); return outline(p.map(F.to), F.back); }).filter((g) => g.length >= 3);
+}
+
+// → { holes: { n: { tee, f, m, b, gr, line, hz } }, found: [n…], unnumbered }   gr: the green's outline
 export function buildMap(elements, near) {
   const holesEl = elements.filter((x) => x.tags && x.tags.golf === 'hole' && x.geometry && x.geometry.length >= 2);
   const o = near || pts(holesEl[0] || elements[0] || { geometry: [{ lat: 0, lon: 0 }] })[0];
@@ -61,8 +81,9 @@ export function buildMap(elements, near) {
     let dir = [end[0] - prev[0], end[1] - prev[1]]; const dl = Math.hypot(...dir) || 1; dir = [dir[0] / dl, dir[1] / dl];
     // the green this hole ends on: the green shape at (or nearest) the end of the line
     const g = greens.map((x) => ({ ...x, d: dist(x.c, end) })).sort((a, b) => a.d - b.d)[0];
-    let f, m, b;
+    let f, m, b, gr = [];
     if (g && g.d < 45) {
+      gr = outline(g.xy, F.back);
       m = g.c;
       const proj = g.xy.map((p) => (p[0] - m[0]) * dir[0] + (p[1] - m[1]) * dir[1]);
       const lo = Math.min(...proj), hi = Math.max(...proj);
@@ -85,7 +106,37 @@ export function buildMap(elements, near) {
     hz.sort((x, y) => x.a - y.a);
     // the bends between the tee and the green, so the flyover follows a dogleg (at most 10, in order)
     const bends = simplify(line, 6).slice(1, -1).slice(0, 10).map(F.back);
-    out[n] = { tee: F.back(tee), f: F.back(f), m: F.back(m), b: F.back(b), line: bends, hz: hz.slice(0, 10).map(({ a, ...z }) => ({ id: Math.random().toString(36).slice(2, 7), ...z })) };
+    out[n] = { tee: F.back(tee), f: F.back(f), m: F.back(m), b: F.back(b), ...(gr.length ? { gr } : {}), line: bends, hz: hz.slice(0, 10).map(({ a, ...z }) => ({ id: Math.random().toString(36).slice(2, 7), ...z })) };
   }
   return { holes: out, found: [...byRef.keys()].sort((a, b) => a - b), unnumbered };
+}
+
+// metres between two [lat, lng] points (short distances)
+export const metres = (a, b) => { const k = Math.PI / 180; return Math.hypot((b[1] - a[1]) * k * Math.cos(a[0] * k), (b[0] - a[0]) * k) * 6371000; };
+// is [lat, lng] inside the outline
+export function inside(p, poly) {
+  let in_ = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [ay, ax] = poly[i], [by, bx] = poly[j];
+    if ((ay > p[0]) !== (by > p[0]) && p[1] < ((bx - ax) * (p[0] - ay)) / (by - ay) + ax) in_ = !in_;
+  }
+  return in_;
+}
+export const centre = (poly) => [poly.reduce((a, p) => a + p[0], 0) / poly.length, poly.reduce((a, p) => a + p[1], 0) / poly.length];
+// the outline of the green a hole ends on: the one its middle is inside, else the nearest within 30 m
+export function greenFor(h, greens) {
+  const m = h && (h.m || h.f || h.b); if (!m) return null;
+  const hit = greens.find((g) => inside(m, g)); if (hit) return hit;
+  const near = greens.map((g) => ({ g, d: metres(m, centre(g)) })).sort((a, b) => a.d - b.d)[0];
+  return near && near.d < 30 ? near.g : null;
+}
+// a Manager saves the map without the green outlines (its apps don't know them yet): keep each hole's outline while
+// its green hasn't moved (the new middle still on that green, or within 25 m of the old one)
+export function keepGreens(map, old) {
+  for (const [n, h] of Object.entries(map.holes || {})) {
+    const was = old?.holes?.[n]; if (h.gr || !was?.gr) continue;
+    const m = h.m || h.f || h.b, wm = was.m || was.f || was.b;
+    if (m && (inside(m, was.gr) || (wm && metres(m, wm) < 25))) h.gr = was.gr;
+  }
+  return map;
 }

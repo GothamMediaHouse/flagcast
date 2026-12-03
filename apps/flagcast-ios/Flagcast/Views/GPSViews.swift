@@ -394,7 +394,7 @@ struct CourseView: View {
 
     @ViewBuilder private var yardageBox: some View {
         if let h, let o = origin {
-            let y = Geo.yardages(h, from: o.at), pin = state.pinsheet[hole], toPin = pin?.yards(f: y.f, m: y.m, b: y.b)
+            let y = Geo.yardages(h, from: o.at), pin = state.pinsheet[hole], toPin = Geo.toPin(h, from: o.at, pin: pin) ?? pin?.yards(f: y.f, m: y.m, b: y.b)
             VStack(alignment: .trailing, spacing: 2) {
                 Text((toPin ?? y.m).map(String.init) ?? "—").font(FCType.display(40)).foregroundStyle(.white).monospacedDigit()
                 if let pin, toPin != nil { Text("to the pin · \(pin.label.lowercased())") }
@@ -482,7 +482,7 @@ struct CourseView: View {
     /// Course tab: front, middle and back in big numbers, the middle on a green tile
     @ViewBuilder private var yardPanel: some View {
         if let h, let o = origin {
-            let y = Geo.yardages(h, from: o.at), toPin = state.pinsheet[hole]?.yards(f: y.f, m: y.m, b: y.b)
+            let y = Geo.yardages(h, from: o.at), toPin = Geo.toPin(h, from: o.at, pin: state.pinsheet[hole]) ?? state.pinsheet[hole]?.yards(f: y.f, m: y.m, b: y.b)
             HStack(spacing: 8) {
                 yard("Front", y.f, big: false)
                 if let toPin { yard(o.me ? "To the pin" : "Pin, from the tee", toPin, big: true) }

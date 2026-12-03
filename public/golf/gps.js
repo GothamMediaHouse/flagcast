@@ -119,6 +119,28 @@ function tile(z, x, y, redraw) {
   return t;
 }
 
+// satellite tiles: laid out flat on one picture first, then turned in one go (no lines between tiles)
+function paintTiles(ctx, flatCanvas, v, redraw) {
+    const r = Math.hypot(v.w, v.hgt) / v.sc / 2 + 64, n = 2 ** v.zi;
+    const tx0 = Math.floor((v.m.x - r) / 256), tx1 = Math.floor((v.m.x + r) / 256), ty0 = Math.floor((v.m.y - r) / 256), ty1 = Math.floor((v.m.y + r) / 256);
+    const flat = flatCanvas;
+    flat.width = (tx1 - tx0 + 1) * 256; flat.height = (ty1 - ty0 + 1) * 256;
+    const fc = flat.getContext('2d'); fc.fillStyle = '#2c4a2a'; fc.fillRect(0, 0, flat.width, flat.height);
+    for (let ty = ty0; ty <= ty1; ty++) {
+      if (ty < 0 || ty >= n) continue;
+      for (let tx = tx0; tx <= tx1; tx++) {
+        const wx = ((tx % n) + n) % n, t = tile(v.zi, wx, ty, redraw), x = (tx - tx0) * 256, y = (ty - ty0) * 256;
+        if (t.complete && !t.bad && t.naturalWidth) { fc.drawImage(t, x, y); continue; }
+        // still loading: show the zoomed-out picture under it meanwhile
+        const up = tile(v.zi - 1, wx >> 1, ty >> 1, redraw);
+        if (up.complete && !up.bad && up.naturalWidth) fc.drawImage(up, (wx & 1) * 128, (ty & 1) * 128, 128, 128, x, y, 256, 256);
+      }
+    }
+    ctx.save(); ctx.translate(v.c.x, v.c.y); ctx.rotate(-v.ang); ctx.scale(v.sc, v.sc); ctx.translate(-v.m.x, -v.m.y);
+    ctx.imageSmoothingQuality = 'high'; ctx.drawImage(flat, tx0 * 256, ty0 * 256);
+    ctx.restore();
+}
+
 export function holeView(canvas) {
   const ctx = canvas.getContext('2d');
   let H = null, ME = null, tap = null, view = null, raf = 0, credit = false; const flatCanvas = document.createElement('canvas');
@@ -154,25 +176,7 @@ export function holeView(canvas) {
     ctx.fillStyle = '#16301f'; ctx.fillRect(0, 0, canvas.width, canvas.height);
     if (!v) return;
     ctx.setTransform(v.dpr, 0, 0, v.dpr, 0, 0);
-    // satellite tiles: laid out flat on one picture first, then turned in one go (no lines between tiles)
-    const r = Math.hypot(v.w, v.hgt) / v.sc / 2 + 64, n = 2 ** v.zi;
-    const tx0 = Math.floor((v.m.x - r) / 256), tx1 = Math.floor((v.m.x + r) / 256), ty0 = Math.floor((v.m.y - r) / 256), ty1 = Math.floor((v.m.y + r) / 256);
-    const flat = flatCanvas;
-    flat.width = (tx1 - tx0 + 1) * 256; flat.height = (ty1 - ty0 + 1) * 256;
-    const fc = flat.getContext('2d'); fc.fillStyle = '#2c4a2a'; fc.fillRect(0, 0, flat.width, flat.height);
-    for (let ty = ty0; ty <= ty1; ty++) {
-      if (ty < 0 || ty >= n) continue;
-      for (let tx = tx0; tx <= tx1; tx++) {
-        const wx = ((tx % n) + n) % n, t = tile(v.zi, wx, ty, redraw), x = (tx - tx0) * 256, y = (ty - ty0) * 256;
-        if (t.complete && !t.bad && t.naturalWidth) { fc.drawImage(t, x, y); continue; }
-        // still loading: show the zoomed-out picture under it meanwhile
-        const up = tile(v.zi - 1, wx >> 1, ty >> 1, redraw);
-        if (up.complete && !up.bad && up.naturalWidth) fc.drawImage(up, (wx & 1) * 128, (ty & 1) * 128, 128, 128, x, y, 256, 256);
-      }
-    }
-    ctx.save(); ctx.translate(v.c.x, v.c.y); ctx.rotate(-v.ang); ctx.scale(v.sc, v.sc); ctx.translate(-v.m.x, -v.m.y);
-    ctx.imageSmoothingQuality = 'high'; ctx.drawImage(flat, tx0 * 256, ty0 * 256);
-    ctx.restore();
+    paintTiles(ctx, flatCanvas, v, redraw);
     const h = H, g = middle(h), P = (p) => v.fwd(p);
     const from = v.from && v.from.at;
     // soft shade at the top and bottom so the labels read on any picture
@@ -309,3 +313,179 @@ export function pinYards(y, p) {
 export const GREEN_PATH = 'M40 20 C58 6 92 4 114 14 C136 24 146 46 140 70 C134 92 118 100 104 104 C92 108 86 118 74 128 C58 140 30 136 18 118 C6 100 10 82 20 70 C28 60 24 40 40 20 Z';
 /** where a pin sits on GREEN_PATH: [x, y] */
 export const pinSpot = (p) => [{ L: 44, C: 80, R: 116 }[p && p.s] ?? 80, { B: 30, M: 68, F: 104 }[p && p.d] ?? 68];
+
+// ---- the green view: a close-up of the hole's green ----
+// h.gr is the green's outline from OpenStreetMap ([lat, lng] points; Fill In the Holes keeps it, and maps made before
+// that get it in the background, golf.js autoMap). Without it the front, middle and back points stand in.
+// greenGeom(h, from, pin) → {
+//   gr: the outline or null, at: the point it's measured from (you, or the tee), line: the direction of play,
+//   f, c, b: where your line to the pin (or the middle) crosses the front edge, its middle and the back edge,
+//   pin: today's pin as a point (from the pin sheet's front/middle/back, left/right and paces) or null,
+//   yd: { f, c, b, pin } yards from `from`, deep: yards front to back along your line,
+//   hz: hazards round the green [{ name, k, reach, carry }] }
+const GREEN_HALF = 11; // metres from the middle to the side, when there's no outline
+export function localFrame(o) {
+  const kx = 111320 * Math.cos((o[0] * Math.PI) / 180), ky = 110574;
+  return { to: (p) => [(p[1] - o[1]) * kx, (p[0] - o[0]) * ky], back: (q) => [o[0] + q[1] / ky, o[1] + q[0] / kx] };
+}
+// where the line a + t·d crosses the outline (every t)
+function crossings(a, d, poly) {
+  const ts = [];
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const p = poly[j], q = poly[i], e = [q[0] - p[0], q[1] - p[1]], den = d[0] * e[1] - d[1] * e[0];
+    if (Math.abs(den) < 1e-9) continue;
+    const t = ((p[0] - a[0]) * e[1] - (p[1] - a[1]) * e[0]) / den, u = ((p[0] - a[0]) * d[1] - (p[1] - a[1]) * d[0]) / den;
+    if (u >= 0 && u <= 1) ts.push(t);
+  }
+  return ts.sort((x, y) => x - y);
+}
+const unit = (v) => { const l = Math.hypot(v[0], v[1]) || 1; return [v[0] / l, v[1] / l]; };
+// today's pin as a point on the green: down the green from front to back (paces on from the front edge when the
+// sheet has them, else a quarter of the way in from the front or back), then across (paces in from that side, else
+// halfway between the middle and the edge)
+export function pinPoint(h, p) {
+  const g = middle(h); if (!g || !p || !PIN_DEPTH[p.d]) return null;
+  const F = localFrame(g), gr = h.gr && h.gr.length >= 3 ? h.gr.map(F.to) : null;
+  const f = h.f ? F.to(h.f) : null, b = h.b ? F.to(h.b) : null;
+  // down the green: front → back (the map's points), else north if there's nothing to go by
+  const u = unit(f && b ? [b[0] - f[0], b[1] - f[1]] : f ? [-f[0], -f[1]] : b ? b : h.tee ? (() => { const t = F.to(h.tee); return [-t[0], -t[1]]; })() : [0, 1]);
+  let lo = f ? f[0] * u[0] + f[1] * u[1] : -12, hi = b ? b[0] * u[0] + b[1] * u[1] : 12;
+  if (gr) { const ts = crossings([0, 0], u, gr); if (ts.length >= 2) { lo = ts[0]; hi = ts[ts.length - 1]; } }
+  const deep = Math.max(4, hi - lo);
+  let t = p.on > 0 ? lo + Math.min(p.on / YD, deep - 1) : p.d === 'F' ? lo + deep * 0.25 : p.d === 'B' ? hi - deep * 0.25 : (lo + hi) / 2;
+  const base = [u[0] * t, u[1] * t], v = [u[1], -u[0]]; // v: to the right, looking from the front to the back
+  let L = -GREEN_HALF, R = GREEN_HALF;
+  if (gr) { const ts = crossings(base, v, gr); if (ts.length >= 2) { L = ts[0]; R = ts[ts.length - 1]; } }
+  let s = 0;
+  if (p.s === 'L') s = p.off > 0 ? Math.min(L + p.off / YD, -0.5) : L / 2;
+  if (p.s === 'R') s = p.off > 0 ? Math.max(R - p.off / YD, 0.5) : R / 2;
+  return F.back([base[0] + v[0] * s, base[1] + v[1] * s]);
+}
+export function greenGeom(h, from, pin) {
+  const g = middle(h); if (!g) return null;
+  const F = localFrame(g), gr = h.gr && h.gr.length >= 3 ? h.gr : null, at = from || h.tee || null;
+  const pp = pinPoint(h, pin);
+  let f = h.f || null, b = h.b || null, c = g, line = null;
+  if (at) {
+    const a = F.to(at), target = F.to(pp || g), d = unit([target[0] - a[0], target[1] - a[1]]);
+    line = d;
+    const ts = gr ? crossings(a, d, gr.map(F.to)).filter((t) => t > 0) : [];
+    if (ts.length >= 2) {
+      const t0 = ts[0], t1 = ts[ts.length - 1];
+      f = F.back([a[0] + d[0] * t0, a[1] + d[1] * t0]); b = F.back([a[0] + d[0] * t1, a[1] + d[1] * t1]); c = F.back([a[0] + d[0] * (t0 + t1) / 2, a[1] + d[1] * (t0 + t1) / 2]);
+    }
+  }
+  const r = (p) => (at && p ? Math.round(yds(at, p)) : null);
+  const yd = { f: r(f), c: r(c), b: r(b), pin: r(pp) };
+  const hz = (h.hz || []).filter((z) => z.p && yds(z.p, g) < 45).map((z) => ({ name: z.n || HZ_LABEL[z.k] || 'Hazard', k: z.k, reach: r(z.p), carry: r(z.c) }))
+    .filter((z) => z.reach != null && yd.b != null && z.reach <= yd.b + 10).sort((x, y) => x.reach - y.reach).slice(0, 3);
+  return { gr, at, line, f, c, b, pin: pp, yd, deep: f && b ? Math.round(yds(f, b)) : null, hz };
+}
+
+// greenView(canvas) → { draw(h, me, pin, osm), destroy() }: the satellite picture zoomed in on the green, turned so you
+// play into it from the bottom, with its outline, today's pin, front / middle / back where your line crosses the
+// green and their yards. Tap the green to measure there (a 'measure' event with { to } yards; tap again to clear).
+export function greenView(canvas) {
+  const ctx = canvas.getContext('2d');
+  let H = null, ME = null, PIN = null, OSM = false, tap = null, view = null, geo = null, raf = 0; const flatCanvas = document.createElement('canvas');
+  const redraw = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; paint(); }); };
+
+  function layout() {
+    const dpr = Math.min(3, window.devicePixelRatio || 1);
+    const w = canvas.clientWidth || 360, hgt = canvas.clientHeight || 600;
+    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(hgt * dpr)) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(hgt * dpr); }
+    const g = middle(H); if (!g) return null;
+    const o = origin(H, ME); geo = greenGeom(H, o && o.at, PIN);
+    const pg = toPx(g, 0), pa = geo.at ? toPx(geo.at, 0) : null;
+    const ang = pa ? Math.atan2(pg.x - pa.x, -(pg.y - pa.y)) : 0;
+    // zoom: the green (its outline, else front to back plus a margin) fills about 70% of the narrower side
+    const F = localFrame(g), pts = (geo.gr || [H.f, H.b].filter(Boolean)).map(F.to);
+    const across = Math.max(36, 2 * Math.max(16, ...pts.map((p) => Math.hypot(p[0], p[1])))) * 1.15; // metres
+    const mPerPx0 = 156543.03 * Math.cos((g[0] * Math.PI) / 180);
+    const z = Math.min(MAXZ + 2, Math.log2((Math.min(w, hgt * 0.62) * 0.72) / (across / mPerPx0)));
+    const zi = Math.max(1, Math.min(MAXZ, Math.ceil(z))), sc = 2 ** (z - zi);
+    const c = { x: w / 2, y: hgt * 0.42 }, m = { x: pg.x * 2 ** zi, y: pg.y * 2 ** zi };
+    const cos = Math.cos(-ang), sin = Math.sin(-ang);
+    const fwd = (p) => { const q = toPx(p, zi), dx = (q.x - m.x) * sc, dy = (q.y - m.y) * sc; return { x: c.x + dx * cos - dy * sin, y: c.y + dx * sin + dy * cos }; };
+    const back = (s) => { const dx = s.x - c.x, dy = s.y - c.y; return fromPx({ x: m.x + (dx * cos + dy * sin) / sc, y: m.y + (-dx * sin + dy * cos) / sc }, zi); };
+    return { w, hgt, dpr, zi, sc, ang, m, c, fwd, back, from: o };
+  }
+
+  function paint() {
+    view = layout(); const v = view;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = '#16301f'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+    if (!v) return;
+    ctx.setTransform(v.dpr, 0, 0, v.dpr, 0, 0);
+    paintTiles(ctx, flatCanvas, v, redraw);
+    const P = (p) => v.fwd(p), FONT = '-apple-system, system-ui, "Segoe UI", sans-serif';
+    const shadow = (on) => { ctx.shadowColor = on ? 'rgba(0,0,0,.5)' : 'transparent'; ctx.shadowBlur = on ? 6 : 0; ctx.shadowOffsetY = on ? 1 : 0; };
+    const pill = (x, y, small, big, { bg = 'rgba(12,22,16,.86)', fg = '#fff' } = {}) => {
+      ctx.font = `800 10px ${FONT}`; const sw = small ? ctx.measureText(small).width + 5 : 0;
+      ctx.font = `800 16px ${FONT}`; const bw = ctx.measureText(big).width, w = sw + bw + 20, hh = 26;
+      x = Math.max(w / 2 + 6, Math.min(v.w - w / 2 - 6, x));
+      shadow(true); ctx.fillStyle = bg; roundRect(ctx, x - w / 2, y - hh / 2, w, hh, hh / 2); ctx.fill(); shadow(false);
+      ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+      if (small) { ctx.font = `800 10px ${FONT}`; ctx.fillStyle = fg === '#fff' ? '#a9bdb0' : fg; ctx.fillText(small, x - w / 2 + 10, y + 1); }
+      ctx.font = `800 16px ${FONT}`; ctx.fillStyle = fg; ctx.fillText(big, x - w / 2 + 10 + sw, y + 1);
+    };
+    const dot = (p, r, fill) => { const s = P(p); shadow(true); ctx.beginPath(); ctx.arc(s.x, s.y, r, 0, 7); ctx.fillStyle = fill; ctx.fill(); shadow(false); return s; };
+    // shade at the top so the bar's numbers read on any picture
+    const sh = ctx.createLinearGradient(0, 0, 0, 90); sh.addColorStop(0, 'rgba(0,0,0,.35)'); sh.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = sh; ctx.fillRect(0, 0, v.w, 90);
+    // the green's edge
+    if (geo.gr) {
+      ctx.beginPath(); geo.gr.forEach((p, i) => { const s = P(p); i ? ctx.lineTo(s.x, s.y) : ctx.moveTo(s.x, s.y); }); ctx.closePath();
+      ctx.fillStyle = 'rgba(120,220,140,.10)'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(255,255,255,.7)'; ctx.stroke();
+    }
+    // your line in, toward the pin (or the middle)
+    const target = geo.pin || geo.c, ts = P(target);
+    if (geo.line) {
+      const a = geo.at ? P(geo.at) : null, far = a ? { x: a.x, y: a.y } : { x: ts.x, y: v.hgt };
+      const dx = ts.x - far.x, dy = ts.y - far.y, l = Math.hypot(dx, dy) || 1, start = { x: ts.x - (dx / l) * v.hgt, y: ts.y - (dy / l) * v.hgt };
+      ctx.setLineDash([7, 7]); ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(255,255,255,.85)'; shadow(true);
+      ctx.beginPath(); ctx.moveTo(start.x, start.y); ctx.lineTo(ts.x, ts.y); ctx.stroke(); shadow(false); ctx.setLineDash([]);
+    }
+    // front, middle and back where that line crosses the green
+    const lab = [['f', 'FRONT'], ['c', 'MIDDLE'], ['b', 'BACK']];
+    for (const [k, name] of lab) {
+      if (!geo[k] || geo.yd[k] == null) continue;
+      const s = dot(geo[k], k === 'c' ? 3.5 : 5, k === 'c' ? 'rgba(255,255,255,.7)' : '#fff');
+      pill(s.x + 62, s.y, name, String(geo.yd[k]));
+    }
+    // greenside hazards
+    for (const z of (H.hz || []).filter((z) => z.p && yds(z.p, middle(H)) < 45)) {
+      const s = dot(z.p, 4.5, HZ_COLOR[z.k] || '#ffb36b');
+      if (geo.at) { ctx.font = `700 11px ${FONT}`; ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'top'; shadow(true); ctx.fillText(`${Math.round(yds(geo.at, z.p))}${z.c ? `–${Math.round(yds(geo.at, z.c))}` : ''}`, s.x, s.y + 7); shadow(false); }
+    }
+    // the flag: today's pin, else the middle
+    const fs = P(geo.pin || middle(H));
+    shadow(true);
+    ctx.beginPath(); ctx.ellipse(fs.x, fs.y, 6, 3, 0, 0, 7); ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fill();
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.4; ctx.beginPath(); ctx.moveTo(fs.x, fs.y); ctx.lineTo(fs.x, fs.y - 44); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(fs.x + 1, fs.y - 44); ctx.lineTo(fs.x + 24, fs.y - 37); ctx.lineTo(fs.x + 1, fs.y - 30); ctx.closePath();
+    ctx.fillStyle = geo.pin ? '#e0362c' : 'rgba(224,54,44,.55)'; ctx.fill(); shadow(false);
+    // a tapped spot
+    if (tap) {
+      const s = P(tap); ctx.lineWidth = 2.5; ctx.strokeStyle = '#fff'; shadow(true);
+      ctx.beginPath(); ctx.arc(s.x, s.y, 9, 0, 7); ctx.stroke(); ctx.beginPath(); ctx.arc(s.x, s.y, 2.5, 0, 7); ctx.fillStyle = '#fff'; ctx.fill(); shadow(false);
+      if (geo.at) pill(s.x + (s.x > v.w - 90 ? -60 : 60), s.y, '', `${Math.round(yds(geo.at, tap))} yds`, { bg: '#fff', fg: '#123628' });
+    }
+    ctx.font = '10px system-ui, sans-serif'; ctx.textAlign = 'right'; ctx.textBaseline = 'bottom'; ctx.fillStyle = 'rgba(255,255,255,.7)';
+    ctx.fillText(OSM || geo.gr ? `${TILE_CREDIT} · Course data © OpenStreetMap` : TILE_CREDIT, v.w - 6, v.hgt - 4);
+  }
+
+  const onTap = (e) => {
+    if (!view) return;
+    const b = canvas.getBoundingClientRect(), s = { x: e.clientX - b.left, y: e.clientY - b.top };
+    const was = tap; tap = view.back(s);
+    if (was) { const p = view.fwd(was); if (Math.hypot(p.x - s.x, p.y - s.y) < 26) tap = null; }
+    paint(); canvas.dispatchEvent(new CustomEvent('measure', { detail: tap && geo && geo.at ? { to: Math.round(yds(geo.at, tap)) } : null }));
+  };
+  canvas.addEventListener('click', onTap);
+  const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(redraw) : null; ro && ro.observe(canvas);
+  return {
+    draw(h, me, pin, osm) { if (h !== H) tap = null; H = h; ME = me || null; PIN = pin || null; OSM = !!osm; paint(); return geo; },
+    geom() { return geo; },
+    destroy() { canvas.removeEventListener('click', onTap); ro && ro.disconnect(); cancelAnimationFrame(raf); },
+  };
+}

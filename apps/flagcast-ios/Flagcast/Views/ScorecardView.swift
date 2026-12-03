@@ -719,12 +719,19 @@ struct HoleCard: View {
     @State private var photo: UIImage?
     @State private var loc = Locator.shared
     @State private var full = false
+    @State private var green = false
     @State private var askGPS = false
 
     var body: some View {
         let hm = state.map.holes[hole.n], pin = state.pinsheet[hole.n]
         let o = hm.flatMap { Geo.middle($0) != nil ? Geo.origin($0, loc.fix?.at) : nil }
-        let y = hm.flatMap { h in o.map { Geo.yardages(h, from: $0.at) } }
+        // with the green's outline: front, middle and back where your line crosses the green (as the green view shows them)
+        let gg = hm.flatMap { h in o.flatMap { Geo.greenGeom(h, from: $0.at, pin: pin) } }
+        let y = hm.flatMap { h in o.map { o in
+            var y = Geo.yardages(h, from: o.at)
+            if let gg, !gg.gr.isEmpty { y.f = gg.yf; y.m = gg.yc; y.b = gg.yb }
+            return y
+        } }
         let mapped = Geo.mapped(state)
         VStack(spacing: 0) {
             ZStack {
@@ -748,7 +755,17 @@ struct HoleCard: View {
                     .foregroundStyle(.white).shadow(color: .black.opacity(0.35), radius: 6, y: 1)
                     Spacer(minLength: 0)
                     if y != nil || pin != nil {
-                        GreenYards(y: y, pin: pin, fromMe: o?.me == true).frame(width: 140, height: 132)
+                        // tap the green for the green view
+                        let toPin = gg?.ypin
+                        Button { green = true } label: {
+                            GreenYards(y: y, pin: pin, fromMe: o?.me == true, toPin: toPin).frame(width: 140, height: 132)
+                                .overlay(alignment: .bottomTrailing) {
+                                    Image(systemName: "plus.magnifyingglass").font(.system(size: 11, weight: .heavy)).foregroundStyle(Color.fcOnFlag)
+                                        .frame(width: 22, height: 22).background(Color(UIColor(hex: 0xf0cf55)), in: Circle()).offset(x: -2, y: -2)
+                                }
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityHint("Opens the green view")
                     }
                 }
                 .padding(.leading, 16).padding(.trailing, 8).padding(.vertical, 10)
@@ -783,6 +800,7 @@ struct HoleCard: View {
             if let p = await ClubPhoto.load(state.photos.hole(hole.n)) { photo = p } else { photo = await CoursePhoto.hole(state, hole.n) }
         }
         .fullScreenCover(isPresented: $full) { CourseView(state: state, hole: hole.n, onHole: onHole, scorer: scorer) }
+        .fullScreenCover(isPresented: $green) { GreenView(state: state, hole: hole.n, onHole: onHole) }
         // what turning GPS on means, once, when they tap it (it used to sit under the yards all the time)
         .alert("Yards from where you are", isPresented: $askGPS) {
             Button("Turn on GPS") { loc.start() }
@@ -838,8 +856,10 @@ struct GreenYards: View {
     var y: Geo.Yardages?
     var pin: PinSpot?
     var fromMe: Bool
+    /// the yards to the pin from the green view's sums (the pin as a point on the green), when the hole is mapped
+    var toPin: Int? = nil
     var body: some View {
-        let toPin = pin.flatMap { p in y.flatMap { p.yards(f: $0.f, m: $0.m, b: $0.b) } }
+        let toPin = self.toPin ?? pin.flatMap { p in y.flatMap { p.yards(f: $0.f, m: $0.m, b: $0.b) } }
         GeometryReader { g in
             // the green sits in 150 × 140 inside a frame with room for the fringe and the bunkers
             let box = CGRect(x: g.size.width * 0.06, y: g.size.height * 0.04, width: g.size.width * 0.84, height: g.size.height * 0.9)
@@ -889,7 +909,7 @@ struct GreenYards: View {
         var parts: [String] = []
         if let pin { parts.append("Pin \(pin.label.lowercased())") }
         if let y {
-            if let p = pin?.yards(f: y.f, m: y.m, b: y.b) { parts.append("\(p) yards to the pin") } else if let m = y.m { parts.append("\(m) yards to the middle") }
+            if let p = toPin ?? pin?.yards(f: y.f, m: y.m, b: y.b) { parts.append("\(p) yards to the pin") } else if let m = y.m { parts.append("\(m) yards to the middle") }
             if let f = y.f { parts.append("front \(f)") }
             if let b = y.b { parts.append("back \(b)") }
             if !fromMe { parts.append("from the tee") }
