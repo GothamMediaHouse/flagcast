@@ -46,7 +46,7 @@ struct LeaderboardScreen: View {
                     }
                 } else {
                     VStack(spacing: 0) {
-                        GreenHeader(title: s.title, subtitle: [s.club, s.course.name != s.club ? s.course.name : "", s.dayText].filter { !$0.isEmpty }.joined(separator: " · "), state: s, height: 250) {
+                        GreenHeader(title: s.title, subtitle: [s.club, s.course.name != s.club ? s.course.name : "", s.dayText].filter { !$0.isEmpty }.joined(separator: " · "), state: s, height: 190) {
                             HStack(spacing: 8) {
                                 LivePill(online: feed.online)
                                 ShareLink(item: Server.page("g/\(id)")) {
@@ -56,6 +56,8 @@ struct LeaderboardScreen: View {
                                 .accessibilityLabel("Share the leaderboard")
                             }
                         }
+                        // where your team stands, always at the top (tap it to find your row)
+                        if let me = myLine(s) { youStrip(s, me) }
                         if tabs(s).count > 1 {
                             HeaderSwitch(options: tabs(s).map { ($0, $0 == .board && s.format.isMatch ? "Matches" : $0.rawValue) }, selection: $tab)
                                 .padding(.horizontal, 16).padding(.vertical, 10)
@@ -147,6 +149,34 @@ struct LeaderboardScreen: View {
         case "indiv": tab = tabs(s).contains(.indiv) ? .indiv : .board; flight = s.flights.contains(r.fl) ? r.fl : ""
         default: tab = .board
         }
+    }
+
+    private func myLine(_ s: EventState) -> Line? {
+        guard mode == .leaders, !mine.isEmpty else { return nil }
+        return Core.board(s, s.scores).first { mine.contains($0.teamId) }
+    }
+
+    private func youStrip(_ s: EventState, _ l: Line) -> some View {
+        let stab = s.format.isStableford
+        return Button { withAnimation(.snappy) { tab = .board; flight = ""; rview = -1 }; scrollTo = l.key } label: {
+            HStack(spacing: 14) {
+                Text(l.played > 0 && !l.pos.isEmpty ? l.pos : "—").font(FCType.display(38)).lineLimit(1).fixedSize()
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("You · \(l.name)").font(.subheadline.weight(.bold)).lineLimit(1)
+                    Text(l.played > 0 ? "Thru \(l.thru)" : "Not started yet").font(.footnote).foregroundStyle(Color.fcOnGreenMuted).lineLimit(1)
+                }
+                Spacer(minLength: 4)
+                Text(l.played > 0 ? Core.fmtPar(l.score, stab).replacingOccurrences(of: " pts", with: stab ? " pts" : "") : "—")
+                    .font(FCType.display(38)).lineLimit(1).fixedSize().contentTransition(.numericText())
+            }
+            .foregroundStyle(Color.fcOnGreen)
+            .padding(.horizontal, 16).padding(.vertical, 10)
+            .frame(maxWidth: .infinity)
+            .background(Color.fcGreen2)
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityHint("Finds your team on the leaderboard")
     }
 
     private func tabs(_ s: EventState) -> [Tab] {
@@ -366,7 +396,7 @@ struct LeaderboardScreen: View {
                         .contentTransition(.numericText())
                     Text(l.thru).font(.subheadline.monospaced()).foregroundStyle(Color.fcInk).frame(width: 56, alignment: .trailing).lineLimit(1).minimumScaleFactor(0.7)
                 }
-                .padding(.horizontal, 12).frame(minHeight: 56)
+                .padding(.horizontal, 12).frame(minHeight: 48)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -379,7 +409,10 @@ struct LeaderboardScreen: View {
                     .background(Color.fcPaper2)
             }
         }
-        .background(isOpen ? Color.fcPaper2 : mine.contains(l.teamId) ? Color.fcFlag.opacity(0.22) : .clear)
+        .background(isOpen ? Color.fcPaper2 : mine.contains(l.teamId) ? Color.fcOK.opacity(0.13) : .clear)
+        // your team: a green bar down its left edge
+        .overlay(alignment: .leading) { if mine.contains(l.teamId) && !isOpen { Rectangle().fill(Color.fcGreen2).frame(width: 4) } }
+        .id(l.key)
     }
 
     private func fundBox(_ f: Fund) -> some View {

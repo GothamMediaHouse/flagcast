@@ -18,7 +18,10 @@ struct ScorecardScreen: View {
     @State private var inviting = false
     @Environment(Router.self) private var router
     @Environment(TourNav.self) private var nav
+    @Environment(\.horizontalSizeClass) private var sizeClass
     enum Page: Hashable { case hole, round }
+    /// iPad: the hole photo keeps its rounded card; on a phone it runs edge to edge
+    private var wide: Bool { sizeClass == .regular }
 
     var body: some View {
         Group {
@@ -86,7 +89,7 @@ struct ScorecardScreen: View {
         let h = model.currentHole()
         let H = s.course.holes[h - 1]
         return VStack(spacing: 0) {
-            TourHeader(state: s, title: s.title, subtitle: teamLine(s, t)) {
+            TourHeader(state: s, title: s.title) {
                 HStack(spacing: 8) {
                     // a casual round (round.js): the group joins from this phone, no cart card
                     if s.casual {
@@ -102,8 +105,8 @@ struct ScorecardScreen: View {
             } below: {
                 VStack(spacing: 10) {
                     if model.teams.count > 1 { teamTabs(s) }
-                    HeaderSwitch(options: [(Page.hole, "This hole"), (Page.round, "Your round")], selection: $page)
-                    if page == .hole { strip(s, t, h) }
+                    // the holes in playing order, then Card for the whole round (was a This hole / Your round switch)
+                    strip(s, t, h)
                 }
             }
             if s.locked {
@@ -188,16 +191,19 @@ struct ScorecardScreen: View {
             let ord = model.order(t), i = ord.firstIndex(of: model.currentHole()) ?? 0
             model.hole = ord[max(0, min(ord.count - 1, i + d))]
         }, scorer: model, camera: s.camShown(h).map { u in { camera = CameraLink(hole: h, url: u) } })
+        .padding(.horizontal, wide ? 0 : -16).padding(.top, wide ? 0 : -16)
         if let r = myMatch(s, t) { matchPill(s, t, r) }
         VStack(spacing: 0) {
             let ps = s.scorers(t), tight = ps.count > 2
+            // the team's name heads its scores (it used to sit under the logo at the top)
             HStack {
-                Text("Scores")
+                Text(t.displayName).foregroundStyle(Color.fcInk).lineLimit(1)
                 Spacer()
-                if !s.locked { Text("Tap the number for par") }
+                if !s.locked { Text("Tap the number for par").lineLimit(1) }
             }
             .font(.caption2.weight(.semibold)).tracking(0.8).textCase(.uppercase).foregroundStyle(Color.fcMuted)
-            .padding(.top, 10)
+            .minimumScaleFactor(0.8)
+            .padding(.top, 11)
             ForEach(Array(ps.enumerated()), id: \.element.id) { i, p in
                 playerRow(s, p, H, tight: tight, team: t)
                 if i < ps.count - 1 { Divider().overlay(Color.fcLine) }
@@ -313,8 +319,8 @@ struct ScorecardScreen: View {
             }
             Spacer(minLength: 0)
         }
-        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-        .padding(10)
+        .frame(maxWidth: .infinity, minHeight: 30, alignment: .leading)
+        .padding(8)
         .background(Color.fcCard, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .accessibilityElement(children: .combine)
         .accessibilityHint("A marshal measures at the green.")
@@ -497,39 +503,53 @@ struct ScorecardScreen: View {
     }
 
     private func strip(_ s: EventState, _ t: Team, _ cur: Int) -> some View {
-        ScrollViewReader { proxy in
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    ForEach(model.order(t), id: \.self) { n in
-                        let par = s.course.holes[n - 1].par, on = n == cur, done = model.holeDone(n)
-                        Button { model.hole = n } label: {
-                            VStack(spacing: 2) {
-                                Text("\(n)").font(FCType.display(24))
-                                Text(on ? "PAR \(par)" : "P\(par)").font(.system(size: 9, weight: .semibold))
-                                    .foregroundStyle(on ? Color.fcOnFlag.opacity(0.8) : done ? Color.white.opacity(0.85) : par == 3 ? Color.fcFlag : Color.fcOnGreenMuted)
+        HStack(spacing: 6) {
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(model.order(t), id: \.self) { n in
+                            let par = s.course.holes[n - 1].par, on = page == .hole && n == cur, done = model.holeDone(n)
+                            Button { model.hole = n; withAnimation(.snappy(duration: 0.2)) { page = .hole } } label: {
+                                VStack(spacing: 2) {
+                                    Text("\(n)").font(FCType.display(24))
+                                    if done && !on { Image(systemName: "checkmark").font(.system(size: 9, weight: .heavy)) }
+                                    else {
+                                        Text(on ? "PAR \(par)" : "P\(par)").font(.system(size: 9, weight: .semibold))
+                                            .foregroundStyle(on ? Color.fcGreen2 : par == 3 ? Color.fcFlag : Color.fcOnGreenMuted)
+                                    }
+                                }
+                                .frame(width: on ? 52 : 44, height: 52)
+                                .foregroundStyle(on ? Color(UIColor(hex: 0x123628)) : Color.fcOnGreen)
+                                .background(on ? Color.fcOnGreen : done ? Color.white.opacity(0.24) : Color.white.opacity(0.1),
+                                            in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                             }
-                            .frame(width: on ? 52 : 44, height: 52)
-                            .foregroundStyle(on ? Color.fcOnFlag : Color.fcOnGreen)
-                            .background(on ? Color.fcFlag : done ? Color(UIColor(hex: 0x2f8a57)) : Color.white.opacity(0.1),
-                                        in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .buttonStyle(.plain)
+                            .id(n)
+                            .accessibilityLabel("Hole \(n), par \(par)\(done ? ", done" : "")")
+                            .accessibilityAddTraits(on ? .isSelected : [])
                         }
-                        .buttonStyle(.plain)
-                        .id(n)
-                        .accessibilityLabel("Hole \(n), par \(par)\(done ? ", done" : "")")
-                        .accessibilityAddTraits(on ? .isSelected : [])
                     }
                 }
+                .padding(.leading, -16).contentMargins(.leading, 16, for: .scrollContent)
+                .onAppear { proxy.scrollTo(cur, anchor: .center) }
+                .onChange(of: cur) { _, n in withAnimation { proxy.scrollTo(n, anchor: .center) } }
             }
-            .padding(.horizontal, -16).contentMargins(.horizontal, 16, for: .scrollContent)
-            .onAppear { proxy.scrollTo(cur, anchor: .center) }
-            .onChange(of: cur) { _, n in withAnimation { proxy.scrollTo(n, anchor: .center) } }
+            // the whole round: where the team stands, the card, the pace
+            let round = page == .round
+            Button { withAnimation(.snappy(duration: 0.2)) { page = round ? .hole : .round } } label: {
+                VStack(spacing: 3) {
+                    Image(systemName: "tablecells").font(.system(size: 17, weight: .bold))
+                    Text("Card").font(.system(size: 9, weight: .bold)).textCase(.uppercase)
+                }
+                .frame(width: 56, height: 52)
+                .foregroundStyle(round ? Color(UIColor(hex: 0x123628)) : Color.fcOnGreen)
+                .background(round ? Color.fcOnGreen : Color.black.opacity(0.25), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Your round")
+            .accessibilityHint("Your place, the teams around you and your card")
+            .accessibilityAddTraits(round ? .isSelected : [])
         }
-    }
-
-    /// "Team name · Drew & Riley" under the tournament name, so the cart always sees its team.
-    private func teamLine(_ s: EventState, _ t: Team) -> String {
-        let names = t.players.map { Fmt.firstName($0.name) }.joined(separator: " & ")
-        return t.name.isEmpty ? names : "\(t.name) · \(names)"
     }
 
     private func playerRow(_ s: EventState, _ p: Player, _ H: Hole, tight: Bool = false, team: Team? = nil) -> some View {
@@ -573,8 +593,8 @@ struct ScorecardScreen: View {
             stepButton("minus", "One fewer for \(p.name)", tight: tight) { model.step(p.id, -1) }
             Button { model.step(p.id, 0) } label: {
                 Text(shown)
-                    .font(FCType.display(v == 0 ? 26 : tight ? 34 : 38))
-                    .frame(width: tight ? 50 : 56, height: tight ? 50 : 56)
+                    .font(FCType.display(v == 0 ? 28 : tight ? 40 : 46))
+                    .frame(width: tight ? 56 : 64, height: tight ? 56 : 64)
                     .foregroundStyle(!set ? Color.fcMuted : under ? Color.fcRed : Color.fcInk)
                     .background {
                         if under { Circle().stroke(Color.fcRed, lineWidth: 3) }
@@ -588,13 +608,13 @@ struct ScorecardScreen: View {
             .accessibilityLabel(set ? "\(p.name) score \(shown)" : "Tap to enter par for \(p.name)")
             stepButton("plus", "One more for \(p.name)", tight: tight) { model.step(p.id, 1) }
         }
-        .padding(.vertical, tight ? 6 : 10)
+        .padding(.vertical, tight ? 6 : 12)
         .animation(.snappy(duration: 0.2), value: v)
     }
 
     private func stepButton(_ icon: String, _ label: String, tight: Bool = false, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: icon).font(.title2.weight(.semibold)).frame(width: tight ? 42 : 46, height: tight ? 42 : 46)
+            Image(systemName: icon).font(.title2.weight(.semibold)).frame(width: tight ? 46 : 50, height: tight ? 46 : 50)
                 .background(Color.fcPaper2, in: Circle())
                 .foregroundStyle(Color.fcInk)
         }
@@ -623,7 +643,8 @@ struct ScorecardScreen: View {
                 }
                 model.hole = ord[min(last, i + 1)]
             } label: {
-                Label(i == last ? "See your round" : "Next: hole \(ord[min(last, i + 1)])", systemImage: i == last ? "flag.checkered" : "chevron.right")
+                let nx = ord[min(last, i + 1)]
+                Label(i == last ? "See your round" : "Hole \(nx) · Par \(model.state?.course.holes[nx - 1].par ?? 4)", systemImage: i == last ? "flag.checkered" : "chevron.right")
                     .labelStyle(TrailingIcon())
             }
             .buttonStyle(.fcDark)
@@ -721,6 +742,8 @@ struct HoleCard: View {
     @State private var full = false
     @State private var green = false
     @State private var askGPS = false
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    private var wide: Bool { sizeClass == .regular }
 
     var body: some View {
         let hm = state.map.holes[hole.n], pin = state.pinsheet[hole.n]
@@ -733,67 +756,68 @@ struct HoleCard: View {
             return y
         } }
         let mapped = Geo.mapped(state)
+        let toPin = gg?.ypin ?? pin.flatMap { p in y.flatMap { p.yards(f: $0.f, m: $0.m, b: $0.b) } }
+        let tools = mapped || camera != nil
         VStack(spacing: 0) {
-            ZStack {
+            // the hole's photo runs edge to edge, with the hole, its yards and the buttons on it
+            ZStack(alignment: .bottomLeading) {
                 LinearGradient(colors: [Color(UIColor(hex: 0x2c5a3d)), Color(UIColor(hex: 0x123628))], startPoint: .topTrailing, endPoint: .bottomLeading)
                     .overlay { if let photo { Image(uiImage: photo).resizable().aspectRatio(contentMode: .fill).transition(.opacity) } }
                     .clipped()
-                LinearGradient(colors: [Color.fcScrim.opacity(0.88), Color.fcScrim.opacity(0.4), Color.fcScrim.opacity(0.65)], startPoint: .leading, endPoint: .trailing)
-                HStack(alignment: .center, spacing: 6) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Hole \(hole.n)").font(FCType.display(46)).textCase(.uppercase).lineLimit(1).minimumScaleFactor(0.6)
-                        if let scorer { PaceLine(model: scorer) } // the round and hole clocks, in the photo so the page still fits
+                LinearGradient(stops: [.init(color: Color.fcScrim.opacity(0.35), location: 0), .init(color: Color.fcScrim.opacity(0.1), location: 0.3),
+                                       .init(color: Color.fcScrim.opacity(0.88), location: 1)], startPoint: .top, endPoint: .bottom)
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(alignment: .top, spacing: 8) {
+                        if let scorer { PaceLine(model: scorer) } // the round and hole clocks
                         Spacer(minLength: 0)
-                        if let pin {
-                            Label("Pin \(pin.label.lowercased())", systemImage: "flag.fill")
-                                .font(.caption.weight(.bold)).foregroundStyle(Color(UIColor(hex: 0xf0cf55))).lineLimit(1).minimumScaleFactor(0.8)
+                        if y != nil || pin != nil {
+                            // tap the yards for the green view (the drawn green with the pin is there too)
+                            Button { green = true } label: { yardsBox(y, toPin: toPin, fromMe: o?.me == true) }
+                                .buttonStyle(.plain)
+                                .accessibilityElement(children: .ignore)
+                                .accessibilityLabel(GreenYards(y: y, pin: pin, fromMe: o?.me == true, toPin: gg?.ypin).axText)
+                                .accessibilityHint("Opens the green view")
                         }
-                        (stat("Par", "\(hole.par)") + (hole.yds > 0 ? Text("  ·  ") + Text("\(hole.yds)").font(FCType.display(19)).foregroundColor(.white) + Text(" Yds") : Text("")) + Text("  ·  ") + stat("Index", "\(hole.hcp)"))
-                            .font(.caption.weight(.semibold)).tracking(0.6).textCase(.uppercase).foregroundStyle(Color(UIColor(hex: 0xd4e1d8)))
-                            .lineLimit(1).minimumScaleFactor(0.6)
                     }
-                    .foregroundStyle(.white).shadow(color: .black.opacity(0.35), radius: 6, y: 1)
                     Spacer(minLength: 0)
-                    if y != nil || pin != nil {
-                        // tap the green for the green view
-                        let toPin = gg?.ypin
-                        Button { green = true } label: {
-                            GreenYards(y: y, pin: pin, fromMe: o?.me == true, toPin: toPin).frame(width: 140, height: 132)
-                                .overlay(alignment: .bottomTrailing) {
-                                    Image(systemName: "plus.magnifyingglass").font(.system(size: 11, weight: .heavy)).foregroundStyle(Color.fcOnFlag)
-                                        .frame(width: 22, height: 22).background(Color(UIColor(hex: 0xf0cf55)), in: Circle()).offset(x: -2, y: -2)
-                                }
+                    if let pin {
+                        Label("Pin \(pin.label.lowercased())", systemImage: "flag.fill")
+                            .font(.caption.weight(.bold)).foregroundStyle(Color(UIColor(hex: 0xf0cf55))).lineLimit(1).minimumScaleFactor(0.8)
+                    }
+                    Text("Hole \(hole.n)").font(FCType.display(52)).textCase(.uppercase).lineLimit(1).minimumScaleFactor(0.6)
+                    (stat("Par", "\(hole.par)") + (hole.yds > 0 ? Text("  ·  ") + Text("\(hole.yds)").font(FCType.display(19)).foregroundColor(.white) + Text(" Yds") : Text("")) + Text("  ·  ") + stat("Index", "\(hole.hcp)"))
+                        .font(.caption.weight(.semibold)).tracking(0.6).textCase(.uppercase).foregroundStyle(Color(UIColor(hex: 0xd4e1d8)))
+                        .lineLimit(1).minimumScaleFactor(0.6)
+                    if tools {
+                        HStack(spacing: 8) {
+                            if mapped { gpsButton }
+                            if hm.flatMap({ Geo.middle($0) }) != nil {
+                                Button { full = true } label: { Label("Map", systemImage: "arrow.up.left.and.arrow.down.right") }
+                                    .accessibilityLabel("Full screen map")
+                            }
+                            if y != nil || pin != nil {
+                                Button { green = true } label: { Label("Green", systemImage: "scope") }
+                                    .accessibilityLabel("Green view")
+                            }
+                            if let camera {
+                                Button(action: camera) { Image(systemName: "video.fill") }
+                                    .accessibilityLabel("Watch the hole \(hole.n) camera")
+                            }
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityHint("Opens the green view")
+                        .buttonStyle(PhotoPill())
+                        .padding(.top, 10)
                     }
                 }
-                .padding(.leading, 16).padding(.trailing, 8).padding(.vertical, 10)
+                .foregroundStyle(.white)
+                .padding(.horizontal, 14).padding(.top, 12).padding(.bottom, 12)
             }
-            .frame(height: 150)
+            .frame(height: tools ? 232 : 190)
             .clipped()
-            if mapped || camera != nil {
-                HStack(spacing: 8) {
-                    if hm.flatMap({ Geo.middle($0) }) != nil {
-                        Button { full = true } label: { Label(camera == nil ? "Full screen GPS" : "Full screen", systemImage: "arrow.up.left.and.arrow.down.right").lineLimit(1).minimumScaleFactor(0.8) }
-                            .buttonStyle(.fc(.dark, full: true)).layoutPriority(1)
-                    }
-                    if mapped { gpsButton }
-                    if let camera {
-                        Button(action: camera) { Image(systemName: "video.fill") }
-                            .buttonStyle(.fc(.plain, full: false))
-                            .accessibilityLabel("Watch the hole \(hole.n) camera")
-                    }
-                }
-                .padding(8)
-                if let e = loc.error, mapped {
-                    Text(e).font(.caption).foregroundStyle(Color.fcMuted).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 12).padding(.bottom, 8)
-                }
+            if let e = loc.error, mapped {
+                Text(e).font(.caption).foregroundStyle(Color.fcMuted).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14).padding(.vertical, 8)
             }
         }
-        .background(Color.fcCard)
-        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .shadow(color: Color.fcScrim.opacity(0.10), radius: 10, y: 4)
+        .clipShape(RoundedRectangle(cornerRadius: wide ? 18 : 0, style: .continuous))
         .animation(.easeOut(duration: 0.35), value: photo != nil)
         // the club's own photo of the hole when it added one, else the satellite picture
         .task(id: "\(state.id)-\(hole.n)-\(state.photos.holes[String(hole.n)] ?? "")") {
@@ -817,17 +841,55 @@ struct HoleCard: View {
                 if Geo.trackingOn(state) { Text("The desk and the other groups can see where your group is.") }
                 Button("Turn off GPS", role: .destructive) { loc.stop() }
             } label: {
-                Label(loc.fix.map { "±\($0.acc) yds" } ?? "Finding you…", systemImage: "location.fill").lineLimit(1).minimumScaleFactor(0.8)
+                HStack(spacing: 6) {
+                    Circle().fill(loc.fix == nil ? Color.fcWarn : Color.fcOK).frame(width: 8, height: 8)
+                    Text(loc.fix.map { "GPS ±\($0.acc)" } ?? "Finding you…").lineLimit(1)
+                }
             }
-            .buttonStyle(.fc(.plain, full: true))
+            .menuStyle(.button)
+            .accessibilityLabel(loc.fix.map { "GPS on, to within \($0.acc) yards" } ?? "Finding you")
         } else {
-            Button { askGPS = true } label: { Label("Use my GPS", systemImage: "location.fill").lineLimit(1).minimumScaleFactor(0.8) }
-                .buttonStyle(.fc(.plain, full: true))
+            Button { askGPS = true } label: { Label("Use GPS", systemImage: "location.fill").lineLimit(1) }
         }
+    }
+
+    /// The big number in the photo's corner: yards to the pin (or the middle), with the front and back under it.
+    private func yardsBox(_ y: Geo.Yardages?, toPin: Int?, fromMe: Bool) -> some View {
+        let big = toPin ?? y?.m
+        let word = toPin != nil ? (fromMe ? "To pin" : "Pin · tee") : (fromMe ? "Middle" : "From tee")
+        return VStack(spacing: 0) {
+            if let big {
+                Label(word, systemImage: "flag.fill").font(.system(size: 10, weight: .bold)).tracking(1.1).textCase(.uppercase)
+                    .foregroundStyle(Color(UIColor(hex: 0xf0cf55))).lineLimit(1)
+                Text("\(big)").font(FCType.display(52)).monospacedDigit().lineLimit(1).contentTransition(.numericText())
+                    .padding(.vertical, -4)
+                let fb = [y?.f.map { "F \($0)" }, y?.b.map { "B \($0)" }].compactMap { $0 }.joined(separator: " · ")
+                if !fb.isEmpty { Text(fb).font(.system(size: 11, weight: .semibold)).foregroundStyle(Color(UIColor(hex: 0xd4e1d8))).lineLimit(1) }
+            } else {
+                Image(systemName: "flag.fill").font(.title2).foregroundStyle(Color(UIColor(hex: 0xf0cf55)))
+                Text("Green").font(.system(size: 11, weight: .bold)).textCase(.uppercase).padding(.top, 4)
+            }
+        }
+        .foregroundStyle(.white)
+        .padding(.horizontal, 14).padding(.vertical, 8)
+        .frame(minWidth: 96)
+        .background(Color.fcScrim.opacity(0.72), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
     private func stat(_ label: String, _ v: String) -> Text {
         Text("\(label) ") + Text(v).font(FCType.display(19)).foregroundColor(.white)
+    }
+}
+
+/// The small white buttons on the hole photo (GPS, Map, Green, camera).
+struct PhotoPill: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.subheadline.weight(.semibold)).lineLimit(1)
+            .foregroundStyle(Color(UIColor(hex: 0x14201a)))
+            .padding(.horizontal, 13).frame(minWidth: 40, minHeight: 38)
+            .background(Color.white.opacity(configuration.isPressed ? 0.75 : 0.95), in: Capsule())
+            .shadow(color: .black.opacity(0.2), radius: 4, y: 1)
     }
 }
 
@@ -903,9 +965,9 @@ struct GreenYards: View {
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(axLabel)
+        .accessibilityLabel(axText)
     }
-    private var axLabel: String {
+    var axText: String {
         var parts: [String] = []
         if let pin { parts.append("Pin \(pin.label.lowercased())") }
         if let y {
@@ -931,18 +993,20 @@ struct SponsorTile: View {
         Button { if let link { onTap(); openURL(link) } } label: {
             ZStack(alignment: .bottomLeading) {
                 if let bannerImage {
-                    Image(uiImage: bannerImage).resizable().aspectRatio(contentMode: .fill).frame(maxWidth: .infinity, minHeight: 64, maxHeight: 64).clipped()
+                    Image(uiImage: bannerImage).resizable().aspectRatio(contentMode: .fill).frame(maxWidth: .infinity, minHeight: 46, maxHeight: 46).clipped()
                     LinearGradient(colors: [Color.fcScrim.opacity(0.75), .clear], startPoint: .bottom, endPoint: .top)
                 }
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(lead).font(.caption).foregroundStyle(bannerImage == nil ? Color.fcMuted : .white.opacity(0.85))
-                    if bannerImage == nil { SponsorBadge(sponsor: sponsor, height: 20) }
+                // one slim line: "Presented by <logo>", and the offer beside it
+                HStack(spacing: 6) {
+                    Text(lead).font(.caption).foregroundStyle(bannerImage == nil ? Color.fcMuted : .white.opacity(0.85)).lineLimit(1).fixedSize()
+                    if bannerImage == nil { SponsorBadge(sponsor: sponsor, height: 18) }
                     else { Text(sponsor.name).font(.footnote.weight(.bold)).foregroundStyle(.white).lineLimit(1) }
+                    Spacer(minLength: 0)
                     if !sponsor.offer.isEmpty, bannerImage == nil { Text(sponsor.offer).font(.caption.weight(.semibold)).foregroundStyle(Color.fcPrimary).lineLimit(1) }
                 }
-                .padding(10)
+                .padding(.horizontal, 12).padding(.vertical, 8)
             }
-            .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
             .background(Color.fcCard)
             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
