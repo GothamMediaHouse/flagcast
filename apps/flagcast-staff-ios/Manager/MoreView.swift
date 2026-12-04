@@ -265,7 +265,7 @@ struct StaffView: View {
                 Text(doc.id.uppercased()).font(.system(size: 32, weight: .bold, design: .monospaced)).foregroundStyle(FC.ink).textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14).padding(.vertical, 12)
             }
-            CardBox(footer: "A golf pro can fix scores, switch the TVs and nudge a cart. A marshal can only post contest results. PINs are 4 to 8 digits.") {
+            CardBox(footer: "A golf pro can fix scores, set the pin sheet, switch the TVs, save replays and nudge a cart. A marshal posts contest results and saves replays at their hole. PINs are 4 to 8 digits.") {
                 if doc.ev.pins.isEmpty { Text("Nobody yet.").foregroundStyle(FC.muted).padding(14) }
                 ForEach($doc.ev.pins) { $p in
                     HStack(spacing: 10) {

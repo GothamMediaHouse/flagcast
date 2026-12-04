@@ -194,7 +194,7 @@ export const SPOTS = ['title', 'leaderboard', 'hole', 'cam', 'contest', 'turn', 
 // what a screen's playlist can hold
 // (cam = one hole's camera, full frame)
 export const PAGE_KINDS = ['lb', 'matches', 'indiv', 'p3', 'cam', 'contests', 'skins', 'fund', 'sponsors', 'sponsor', 'schedule'];
-// changes made on the day (desk or a pro's PIN); marshals only post contest results
+// changes made on the day (desk or a pro's PIN); marshals post contest results and save replays
 const INVITE_MAX = 4, INVITE_TOTAL = 1500; // emails per player (the first and 3 resends), and per tournament
 const DAY_OPS = new Set(['privacy', 'fix', 'ctp', 'contest', 'check', 'flash', 'nudge', 'screen', 'take', 'lock', 'fund', 'stats', 'replay', 'scene', 'map', 'groups', 'pinsheet', 'report', 'team', 'move', 'notes', 'golive', 'camshow', 'pace', 'tvset']);
 // marshals post contest results and replays of shots at their hole

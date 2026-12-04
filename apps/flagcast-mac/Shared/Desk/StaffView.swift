@@ -29,7 +29,7 @@ struct StaffView: View {
                     Button { addPin("marshal") } label: { Label("Add Marshal", systemImage: "plus") }
                 }
             } header: { Text("Golf pros and marshals") } footer: {
-                Help("They sign in to the Flagcast phone app with the tournament code and their PIN (4 to 8 digits). A golf pro can fix scores, switch screens, take over the screens and nudge a cart. A marshal can only post contest results.")
+                Help("They sign in to the Flagcast phone app with the tournament code and their PIN (4 to 8 digits). A golf pro can fix scores, set the pin sheet, switch and take over the screens, save replays and nudge a cart. A marshal posts contest results and saves replays of shots at their hole.")
             }
             SwiftUI.Section {
                 HStack {
