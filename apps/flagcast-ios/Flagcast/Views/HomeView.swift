@@ -22,8 +22,6 @@ struct HomeView: View {
     @State private var demoError: String?
     @State private var opening = false
     @State private var newRound = false
-    /// the Try a demo card: the golfer closed it (X), or this phone has been in a real tournament. A small link stays.
-    @AppStorage("demoCardHidden") private var demoHidden = false
     @AppStorage("demoId") private var demoId = ""
     @State private var editing = false
     @State private var confirmAll = false
@@ -31,30 +29,34 @@ struct HomeView: View {
     enum Field { case event, cart, proEvent, pin }
 
     var body: some View {
+        let live = current
         ScrollView {
             VStack(spacing: 0) {
-                hero
-                // the round you're playing comes first, then one big Scan button, then the smaller choices
+                // the top: your round when you're in one, else the drawn hole with the big Scan button
+                if let r = live { roundHero(r) } else { welcomeHero }
                 VStack(spacing: 12) {
-                    if let r = current { resumeCard(r) }
-                    playCard
-                    HStack(alignment: .top, spacing: 10) {
-                        roundCard
-                        if showDemoCard { demoCard.transition(.opacity) }
+                    if typing { codesCard }
+                    if live == nil {
+                        Text("No cart card?").fcLabel().frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 4)
+                        choiceRow("flag.fill", "Start a round", "Any course, your own group", yellow: false) { newRound = true }
+                        choiceRow("play.fill", opening ? "Opening the demo…" : "Try a demo", demoError ?? "Watch a live sample tournament", yellow: true) { Task { await openDemo() } }
+                            .disabled(opening)
+                    } else {
+                        moreCard
                     }
                     if !others.isEmpty || !pros.isEmpty { recentCard }
                     proCard
                     footer
                 }
                 .padding(.horizontal, 16)
-                .padding(.top, 14)
+                .padding(.top, 16)
                 .padding(.bottom, 32)
                 .frame(maxWidth: 520)
             }
             .frame(maxWidth: .infinity)
         }
         .scrollDismissesKeyboard(.interactively)
-        .background { VStack(spacing: 0) { Color.fcGreen.frame(height: 140); Color.fcPaper }.ignoresSafeArea() }
+        .background { VStack(spacing: 0) { Color.fcGreen.frame(height: 300); Color.fcPaper }.ignoresSafeArea() }
         .toolbarBackground(.hidden, for: .navigationBar)
         .toolbarColorScheme(.dark, for: .navigationBar)
         .onAppear { recents = Recents.all(); pros = ProSignIns.all() }
@@ -76,6 +78,11 @@ struct HomeView: View {
         .sheet(isPresented: $serverSheet) { ServerSheet() }
         .sheet(isPresented: $settings, onDismiss: { recents = Recents.all() }) { PlayerSettingsView() }
         .toolbar {
+            // the club's logo during a round, else Flagcast's
+            ToolbarItem(placement: .topBarLeading) {
+                if let r = current, let st = Cache.load(r.id) { BrandMark(brand: st.brand, height: 18) }
+                else { Image("Logo").resizable().scaledToFit().frame(height: 24).accessibilityLabel("Flagcast") }
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Button { settings = true } label: { Image(systemName: "gearshape.fill") }.tint(.white).accessibilityLabel("Settings")
             }
@@ -108,97 +115,168 @@ struct HomeView: View {
         }
     }
 
-    private var hero: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Image("Logo").resizable().scaledToFit().frame(height: 26).accessibilityLabel("Flagcast")
-            Text(Date.now.formatted(.dateTime.weekday(.wide).day().month(.wide)))
-                .font(.caption.weight(.semibold)).tracking(1.4).textCase(.uppercase).foregroundStyle(Color.fcFlag).padding(.top, 12)
-            Text(greeting).font(FCType.display(36)).textCase(.uppercase).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.7)
-        }
-        .padding(.top, 8).padding(.bottom, 18).padding(.horizontal, 20)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.fcGreen)
-    }
-
-    private var greeting: String {
-        let h = Calendar.current.component(.hour, from: .now)
-        return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening"
-    }
-
-    private var playCard: some View {
-        VStack(spacing: 10) {
-            Button { scanning = true } label: {
-                HStack(spacing: 12) {
-                    Image(systemName: "qrcode.viewfinder").font(.system(size: 18, weight: .bold))
-                        .frame(width: 34, height: 34).background(Color.fcFlag, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-                        .foregroundStyle(Color.fcOnFlag)
-                    Text("Scan a cart card").font(.title3.weight(.semibold))
-                }
-                .frame(maxWidth: .infinity, minHeight: 60)
-                .foregroundStyle(Color.fcOnGreen)
-                .background(Color.fcGreen, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            }
-            .buttonStyle(.plain)
-            .accessibilityHint("Scan the QR code on your cart card")
-            if typing {
-                VStack(spacing: 12) {
-                    HStack(alignment: .top, spacing: 10) {
-                        codeField("Tournament code", "ABCD2345", $eventCode, 8, .event)
-                        codeField("Cart code", "Optional", $cartCode, 6, .cart)
-                    }
-                    Button { Task { await join() } } label: { if joining { ProgressView() } else { Text("Open") } }
-                        .buttonStyle(.fcPlain).disabled(joining)
-                    if let joinError { Text(joinError).font(.subheadline).foregroundStyle(Color.fcRed).accessibilityAddTraits(.isStaticText) }
-                }
-                .fcCard(padding: 16)
-            } else {
-                Button("Type the codes instead") { withAnimation(.snappy) { typing = true }; focus = .event }
-                    .font(.subheadline.weight(.semibold)).tint(Color.fcPrimary).frame(maxWidth: .infinity)
-            }
-        }
-    }
-
-    /// a small square choice: icon, title, one line
-    private func tile(_ icon: String, _ title: String, _ sub: String, yellow: Bool) -> some View {
+    /// First open (or no round today): a golf hole drawn in Flagcast's colours, the promise, and one big yellow button.
+    private var welcomeHero: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Image(systemName: icon).font(.system(size: 16, weight: .bold))
-                .frame(width: 38, height: 38)
-                .background(yellow ? Color.fcFlag : Color.fcGreen, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-                .foregroundStyle(yellow ? Color.fcOnFlag : Color.fcFlag)
-            Text(title).font(.headline).foregroundStyle(Color.fcInk).padding(.top, 10)
-            Text(sub).font(.footnote).foregroundStyle(Color.fcMuted).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            Text(Date.now.formatted(.dateTime.weekday(.wide).day().month(.wide)))
+                .font(.caption.weight(.semibold)).tracking(1.4).textCase(.uppercase).foregroundStyle(Color.fcFlag)
+            Text("Your round,\nlive.").font(FCType.display(56)).textCase(.uppercase).foregroundStyle(.white).lineSpacing(-8).padding(.top, 6)
+            Text("Scores, GPS, the leaderboard and the par 3 cameras, on your phone.")
+                .font(.callout).foregroundStyle(Color(UIColor(hex: 0xd4e1d8))).padding(.top, 8)
+                .fixedSize(horizontal: false, vertical: true)
+            scanButton("Scan your cart card").padding(.top, 18)
+            typeLink.padding(.top, 10)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .fcCard(padding: 14)
+        .padding(.horizontal, 20).padding(.bottom, 18)
+        .frame(maxWidth: 520, alignment: .leading)
+        .frame(maxWidth: .infinity, minHeight: 440, alignment: .bottom)
+        .background {
+            ZStack {
+                HoleArt()
+                LinearGradient(stops: [.init(color: Color.fcScrim.opacity(0.55), location: 0), .init(color: .clear, location: 0.3),
+                                       .init(color: Color.fcScrim.opacity(0.15), location: 0.5), .init(color: Color.fcScrim.opacity(0.92), location: 1)],
+                               startPoint: .top, endPoint: .bottom)
+            }
+            .ignoresSafeArea(edges: .top)
+        }
     }
 
-    /// A casual round: any course, the golfer's own group, no club or cart card (NewRoundView)
-    private var roundCard: some View {
-        Button { newRound = true } label: { tile("flag.fill", "Start a round", "Any course, your own group", yellow: false) }
-            .buttonStyle(.plain)
-            .accessibilityHint("GPS, scores and side games, no club needed")
-    }
-
-    /// the big card shows until the golfer closes it or joins a real tournament (one that isn't the demo)
-    private var showDemoCard: Bool { !demoHidden && !recents.contains { $0.id != demoId } }
-
-    /// No cart card (or Apple's reviewer): open the live Demo tournament on its sample cart, no code or sign-in
-    private var demoCard: some View {
-        Button { Task { await openDemo() } } label: {
-            tile("play.fill", "Try a demo", demoError ?? "A live sample event", yellow: true)
-                .overlay { if opening { ProgressView() } }
-        }
-        .buttonStyle(.plain).disabled(opening)
-        .overlay(alignment: .topTrailing) {
-            Button { withAnimation(.snappy) { demoHidden = true } } label: {
-                Image(systemName: "xmark").font(.caption2.weight(.bold)).foregroundStyle(Color.fcMuted)
-                    .frame(width: 28, height: 28).background(Color.fcMuted.opacity(0.12), in: Circle())
+    /// During a round: the club's photo, the tournament, where you are, and Back to your round.
+    private func roundHero(_ r: Recent) -> some View {
+        let s = Cache.load(r.id)
+        let base = "golf:\(r.id):\(r.code)"
+        let team: String? = Store.get("\(base):team", String?.none)
+        let hole: Int? = Store.get("\(base):hole", Int?.none)
+        let ln = s.flatMap { s in team.flatMap { t in Core.leaderboard(s, s.scores).first { $0.teamId == t } } }
+        let stab = s?.format.isStableford ?? false
+        return VStack(alignment: .leading, spacing: 0) {
+            Spacer(minLength: 0)
+            Label("Live now · your round", systemImage: "circle.fill").labelStyle(DotLabel())
+                .font(.system(size: 11, weight: .bold)).tracking(1.3).textCase(.uppercase).foregroundStyle(Color.fcFlag)
+            Text(r.name).font(FCType.display(40)).textCase(.uppercase).foregroundStyle(.white).lineLimit(2).minimumScaleFactor(0.6).padding(.top, 4)
+            HStack(spacing: 8) {
+                glassStat("On", hole.map { "Hole \($0)" } ?? "Hole 1")
+                if let ln, ln.played > 0 {
+                    glassStat("Place", ln.pos.isEmpty ? "—" : ln.pos)
+                    glassStat(stab ? "Points" : "Score", Core.fmtPar(ln.score, stab).replacingOccurrences(of: " pts", with: ""),
+                              tint: !stab && ln.score < 0 ? Color(UIColor(hex: 0xff8a7e)) : .white)
+                } else {
+                    glassStat("Cart", r.code)
+                }
+            }
+            .padding(.top, 14)
+            Button { router.go(.score(id: r.id, code: r.code)) } label: {
+                Label("Back to your round", systemImage: "chevron.right").labelStyle(TrailingIcon())
+                    .font(.title3.weight(.bold)).frame(maxWidth: .infinity, minHeight: 60)
+                    .foregroundStyle(Color.fcOnFlag)
+                    .background(Color.fcFlag, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
             .buttonStyle(.plain)
-            .padding(8)
-            .accessibilityLabel("Hide Try a demo")
+            .padding(.top, 14)
+            .contextMenu { Button("Remove", systemImage: "trash", role: .destructive) { forget(r.id) } }
         }
-        .accessibilityHint("Opens a sample tournament on a sample cart")
+        .padding(.horizontal, 20).padding(.bottom, 20)
+        .frame(maxWidth: 520, alignment: .leading)
+        .frame(maxWidth: .infinity, minHeight: 420, alignment: .bottom)
+        .background {
+            ResumePhoto(state: s) { Color.clear }
+                .overlay(LinearGradient(stops: [.init(color: Color.fcScrim.opacity(0.55), location: 0), .init(color: .clear, location: 0.28),
+                                                .init(color: Color.fcScrim.opacity(0.2), location: 0.45), .init(color: Color.fcScrim.opacity(0.94), location: 1)],
+                                        startPoint: .top, endPoint: .bottom))
+                .ignoresSafeArea(edges: .top)
+        }
+    }
+
+    private func glassStat(_ label: String, _ value: String, tint: Color = .white) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(label).font(.system(size: 10, weight: .semibold)).tracking(1).textCase(.uppercase).foregroundStyle(Color.fcOnGreenMuted)
+            Text(value).font(FCType.display(30)).textCase(.uppercase).foregroundStyle(tint).lineLimit(1).minimumScaleFactor(0.6)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 10).padding(.vertical, 8)
+        .background(Color.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Color.white.opacity(0.18)))
+    }
+
+    private func scanButton(_ title: String) -> some View {
+        Button { scanning = true } label: {
+            Label(title, systemImage: "qrcode.viewfinder")
+                .font(.title3.weight(.bold)).frame(maxWidth: .infinity, minHeight: 60)
+                .foregroundStyle(Color.fcOnFlag)
+                .background(Color.fcFlag, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Scan the QR code on your cart card")
+    }
+
+    private var typeLink: some View {
+        Button(typing ? "Hide the codes" : "or type the codes") { withAnimation(.snappy) { typing.toggle() }; if typing { focus = .event } }
+            .font(.subheadline.weight(.semibold)).foregroundStyle(.white.opacity(0.9)).frame(maxWidth: .infinity)
+    }
+
+    /// the tournament and cart codes, typed (opened from "or type the codes")
+    private var codesCard: some View {
+        VStack(spacing: 12) {
+            HStack(alignment: .top, spacing: 10) {
+                codeField("Tournament code", "ABCD2345", $eventCode, 8, .event)
+                codeField("Cart code", "Optional", $cartCode, 6, .cart)
+            }
+            Button { Task { await join() } } label: { if joining { ProgressView() } else { Text("Open") } }
+                .buttonStyle(.fcDark).disabled(joining)
+            if let joinError { Text(joinError).font(.subheadline).foregroundStyle(Color.fcRed).accessibilityAddTraits(.isStaticText) }
+        }
+        .fcCard(padding: 16)
+        .transition(.opacity)
+    }
+
+    /// one quiet way in: icon, title, a line, and a chevron
+    private func choiceRow(_ icon: String, _ title: String, _ sub: String, yellow: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: icon).font(.system(size: 16, weight: .bold))
+                    .frame(width: 40, height: 40)
+                    .background(yellow ? Color.fcFlag : Color.fcGreen, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                    .foregroundStyle(yellow ? Color.fcOnFlag : Color.fcFlag)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title).font(.headline).foregroundStyle(Color.fcInk)
+                    Text(sub).font(.footnote).foregroundStyle(Color.fcMuted).lineLimit(2)
+                }
+                Spacer(minLength: 4)
+                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Color.fcMuted)
+            }
+            .padding(.horizontal, 14).padding(.vertical, 12)
+            .background(Color.fcCard, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .shadow(color: Color.fcScrim.opacity(0.08), radius: 8, y: 3)
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// During a round: the other ways in, as one short list.
+    private var moreCard: some View {
+        VStack(spacing: 0) {
+            listRow("qrcode.viewfinder", "Scan a different cart") { scanning = true }
+            Divider().overlay(Color.fcLine)
+            listRow("keyboard", typing ? "Hide the codes" : "Type the codes") { withAnimation(.snappy) { typing.toggle() }; if typing { focus = .event } }
+            Divider().overlay(Color.fcLine)
+            listRow("flag.fill", "Start a round") { newRound = true }
+        }
+        .padding(.horizontal, 14)
+        .background(Color.fcCard, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .shadow(color: Color.fcScrim.opacity(0.08), radius: 8, y: 3)
+    }
+
+    private func listRow(_ icon: String, _ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: icon).foregroundStyle(Color.fcGreen2).frame(width: 22)
+                Text(title).font(.body.weight(.semibold)).foregroundStyle(Color.fcInk)
+                Spacer()
+                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Color.fcMuted)
+            }
+            .frame(minHeight: 48).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     private func openDemo() async {
@@ -212,60 +290,6 @@ struct HomeView: View {
             router.go(.score(id: d.id, code: d.code))
         } catch {
             demoError = (error as? APIError)?.message ?? "That didn’t work. Try again."
-        }
-    }
-
-    /// The round this phone is playing: the club's photo and logo, the hole you're on, your place and score, Continue.
-    private func resumeCard(_ r: Recent) -> some View {
-        let s = Cache.load(r.id)
-        let base = "golf:\(r.id):\(r.code)"
-        let team: String? = Store.get("\(base):team", String?.none)
-        let hole: Int? = Store.get("\(base):hole", Int?.none)
-        let ln = s.flatMap { s in team.flatMap { t in Core.leaderboard(s, s.scores).first { $0.teamId == t } } }
-        let stab = s?.format.isStableford ?? false
-        return Button { router.go(.score(id: r.id, code: r.code)) } label: {
-            VStack(spacing: 0) {
-                ResumePhoto(state: s) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        if let s { BrandMark(brand: s.brand, height: 16) }
-                        Spacer(minLength: 0)
-                        Label("Live now · your round", systemImage: "circle.fill").labelStyle(DotLabel())
-                            .font(.system(size: 10.5, weight: .bold)).tracking(1.2).textCase(.uppercase).foregroundStyle(Color.fcFlag)
-                        Text(r.name).font(FCType.display(26)).textCase(.uppercase).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.6)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(14)
-                }
-                .frame(height: 118)
-                HStack(spacing: 14) {
-                    if let hole { stat("On", "Hole \(hole)") }
-                    if let ln, ln.played > 0 {
-                        stat("Place", ln.pos.isEmpty ? "—" : ln.pos)
-                        stat(stab ? "Points" : "Score", Core.fmtPar(ln.score, stab).replacingOccurrences(of: " pts", with: ""), red: !stab && ln.score < 0)
-                    } else if hole == nil {
-                        stat("Cart", r.code)
-                    }
-                    Spacer(minLength: 4)
-                    Text("Continue").font(.headline).fixedSize()
-                        .padding(.horizontal, 16).frame(height: 44)
-                        .background(Color.fcGreen, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        .foregroundStyle(Color.fcOnGreen)
-                }
-                .padding(.horizontal, 14).padding(.vertical, 12)
-            }
-            .background(Color.fcCard)
-            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .shadow(color: Color.fcScrim.opacity(0.12), radius: 10, y: 4)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Back to your round, \(r.name)")
-        .contextMenu { Button("Remove", systemImage: "trash", role: .destructive) { forget(r.id) } }
-    }
-
-    private func stat(_ label: String, _ value: String, red: Bool = false) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(label).fcLabel()
-            Text(value).font(FCType.display(26)).textCase(.uppercase).foregroundStyle(red ? Color.fcRed : Color.fcInk).lineLimit(1).fixedSize()
         }
     }
 
@@ -406,8 +430,8 @@ struct HomeView: View {
 
     private var footer: some View {
         VStack(spacing: 10) {
-            // the demo is always one tap away, once its card is out of the way
-            if !showDemoCard {
+            // during a round the demo is a small link (it has its own row otherwise)
+            if current != nil {
                 Button { Task { await openDemo() } } label: {
                     if opening { ProgressView() } else { Label("Try a demo", systemImage: "play.fill") }
                 }
@@ -510,5 +534,57 @@ private struct ResumePhoto<Content: View>: View {
 struct DotLabel: LabelStyle {
     func makeBody(configuration: Configuration) -> some View {
         HStack(spacing: 5) { configuration.icon.font(.system(size: 6)); configuration.title }
+    }
+}
+
+/// A golf hole drawn in Flagcast's colours for the first page: mown stripes, trees, a fairway bending up to the green,
+/// bunkers and the flag. Our own picture (no photo), filling whatever space it's given.
+struct HoleArt: View {
+    var body: some View {
+        Canvas { ctx, size in
+            let s = max(size.width / 355, size.height / 470)
+            let ox = (size.width - 355 * s) / 2, oy = (size.height - 470 * s) / 2
+            func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: ox + x * s, y: oy + y * s) }
+            func circle(_ x: CGFloat, _ y: CGFloat, _ r: CGFloat) -> Path { Path(ellipseIn: CGRect(x: ox + (x - r) * s, y: oy + (y - r) * s, width: 2 * r * s, height: 2 * r * s)) }
+            func oval(_ x: CGFloat, _ y: CGFloat, _ rx: CGFloat, _ ry: CGFloat) -> Path { Path(ellipseIn: CGRect(x: ox + (x - rx) * s, y: oy + (y - ry) * s, width: 2 * rx * s, height: 2 * ry * s)) }
+            let all = Path(CGRect(origin: .zero, size: size))
+            ctx.fill(all, with: .color(Color(UIColor(hex: 0x1b4a33))))
+            // mowing stripes
+            ctx.drawLayer { l in
+                l.translateBy(x: size.width / 2, y: size.height / 2)
+                l.rotate(by: .degrees(-28))
+                let w = 17 * s, big = max(size.width, size.height) * 1.5
+                for i in -40...40 { l.fill(Path(CGRect(x: CGFloat(i) * 2 * w, y: -big, width: w, height: 2 * big)), with: .color(.black.opacity(0.06))) }
+            }
+            // trees
+            for (x, y, r, dark) in [(40.0, 60.0, 34.0, true), (70, 40, 26, false), (320, 300, 40, true), (300, 340, 28, false), (20, 330, 30, true)] {
+                ctx.fill(circle(x, y, r), with: .color(Color(UIColor(hex: dark ? 0x0f3322 : 0x123a27))))
+            }
+            // the hole, moved left and down so the green sits under the logo row
+            let dx: CGFloat = -75, dy: CGFloat = 55
+            var fw = Path()
+            fw.move(to: p(120 + dx, 470 + dy))
+            fw.addCurve(to: p(170 + dx, 230 + dy), control1: p(140 + dx, 380 + dy), control2: p(120 + dx, 300 + dy))
+            fw.addCurve(to: p(255 + dx, 95 + dy), control1: p(210 + dx, 170 + dy), control2: p(250 + dx, 140 + dy))
+            fw.addLine(to: p(305 + dx, 105 + dy))
+            fw.addCurve(to: p(230 + dx, 250 + dy), control1: p(300 + dx, 160 + dy), control2: p(260 + dx, 200 + dy))
+            fw.addCurve(to: p(190 + dx, 470 + dy), control1: p(190 + dx, 320 + dy), control2: p(200 + dx, 390 + dy))
+            fw.closeSubpath()
+            ctx.fill(fw, with: .color(Color(UIColor(hex: 0x3c8a55))))
+            ctx.fill(oval(282 + dx, 82 + dy, 52, 38), with: .color(Color(UIColor(hex: 0x2a6e3e))))
+            let g = oval(282 + dx, 82 + dy, 44, 31)
+            ctx.fill(g, with: .radialGradient(Gradient(colors: [Color(UIColor(hex: 0x6cc985)), Color(UIColor(hex: 0x2f8a4c))]),
+                                              center: p(290 + dx, 72 + dy), startRadius: 0, endRadius: 50 * s))
+            let sand = Color(UIColor(hex: 0xe7d9b0))
+            ctx.fill(oval(218 + dx, 110 + dy, 17, 11), with: .color(sand))
+            ctx.fill(oval(330 + dx, 120 + dy, 14, 10), with: .color(sand))
+            // the flag
+            ctx.fill(oval(290 + dx, 79 + dy, 4, 2), with: .color(Color(UIColor(hex: 0x0b2219))))
+            var pole = Path(); pole.move(to: p(290 + dx, 78 + dy)); pole.addLine(to: p(290 + dx, 40 + dy))
+            ctx.stroke(pole, with: .color(.white), lineWidth: 2.4 * s)
+            var flag = Path(); flag.move(to: p(290 + dx, 40 + dy)); flag.addLine(to: p(312 + dx, 47 + dy)); flag.addLine(to: p(290 + dx, 54 + dy)); flag.closeSubpath()
+            ctx.fill(flag, with: .color(Color(UIColor(hex: 0xe8c547))))
+        }
+        .accessibilityHidden(true)
     }
 }
