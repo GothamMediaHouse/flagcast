@@ -756,7 +756,6 @@ struct HoleCard: View {
             return y
         } }
         let mapped = Geo.mapped(state)
-        let toPin = gg?.ypin ?? pin.flatMap { p in y.flatMap { p.yards(f: $0.f, m: $0.m, b: $0.b) } }
         let tools = mapped || camera != nil
         VStack(spacing: 0) {
             // the hole's photo runs edge to edge, with the hole, its yards and the buttons on it
@@ -767,27 +766,33 @@ struct HoleCard: View {
                 LinearGradient(stops: [.init(color: Color.fcScrim.opacity(0.35), location: 0), .init(color: Color.fcScrim.opacity(0.1), location: 0.3),
                                        .init(color: Color.fcScrim.opacity(0.88), location: 1)], startPoint: .top, endPoint: .bottom)
                 VStack(alignment: .leading, spacing: 0) {
-                    HStack(alignment: .top, spacing: 8) {
-                        if let scorer { PaceLine(model: scorer) } // the round and hole clocks
+                    HStack(alignment: .bottom, spacing: 6) {
+                        VStack(alignment: .leading, spacing: 0) {
+                            if let scorer { PaceLine(model: scorer) } // the round and hole clocks
+                            Spacer(minLength: 4)
+                            if let pin {
+                                Label("Pin \(pin.label.lowercased())", systemImage: "flag.fill")
+                                    .font(.caption.weight(.bold)).foregroundStyle(Color(UIColor(hex: 0xf0cf55))).lineLimit(1).minimumScaleFactor(0.8)
+                            }
+                            Text("Hole \(hole.n)").font(FCType.display(52)).textCase(.uppercase).lineLimit(1).minimumScaleFactor(0.6)
+                            (stat("Par", "\(hole.par)") + (hole.yds > 0 ? Text("  ·  ") + Text("\(hole.yds)").font(FCType.display(19)).foregroundColor(.white) + Text(" Yds") : Text("")) + Text("  ·  ") + stat("Index", "\(hole.hcp)"))
+                                .font(.caption.weight(.semibold)).tracking(0.6).textCase(.uppercase).foregroundStyle(Color(UIColor(hex: 0xd4e1d8)))
+                                .lineLimit(1).minimumScaleFactor(0.6)
+                        }
                         Spacer(minLength: 0)
                         if y != nil || pin != nil {
-                            // tap the yards for the green view (the drawn green with the pin is there too)
-                            Button { green = true } label: { yardsBox(y, toPin: toPin, fromMe: o?.me == true) }
-                                .buttonStyle(.plain)
-                                .accessibilityElement(children: .ignore)
-                                .accessibilityLabel(GreenYards(y: y, pin: pin, fromMe: o?.me == true, toPin: gg?.ypin).axText)
-                                .accessibilityHint("Opens the green view")
+                            // the drawn green with the pin; tap it for the green view
+                            Button { green = true } label: {
+                                GreenYards(y: y, pin: pin, fromMe: o?.me == true, toPin: gg?.ypin).frame(width: 140, height: 132)
+                                    .overlay(alignment: .bottomTrailing) {
+                                        Image(systemName: "plus.magnifyingglass").font(.system(size: 11, weight: .heavy)).foregroundStyle(Color.fcOnFlag)
+                                            .frame(width: 22, height: 22).background(Color(UIColor(hex: 0xf0cf55)), in: Circle()).offset(x: -2, y: -2)
+                                    }
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityHint("Opens the green view")
                         }
                     }
-                    Spacer(minLength: 0)
-                    if let pin {
-                        Label("Pin \(pin.label.lowercased())", systemImage: "flag.fill")
-                            .font(.caption.weight(.bold)).foregroundStyle(Color(UIColor(hex: 0xf0cf55))).lineLimit(1).minimumScaleFactor(0.8)
-                    }
-                    Text("Hole \(hole.n)").font(FCType.display(52)).textCase(.uppercase).lineLimit(1).minimumScaleFactor(0.6)
-                    (stat("Par", "\(hole.par)") + (hole.yds > 0 ? Text("  ·  ") + Text("\(hole.yds)").font(FCType.display(19)).foregroundColor(.white) + Text(" Yds") : Text("")) + Text("  ·  ") + stat("Index", "\(hole.hcp)"))
-                        .font(.caption.weight(.semibold)).tracking(0.6).textCase(.uppercase).foregroundStyle(Color(UIColor(hex: 0xd4e1d8)))
-                        .lineLimit(1).minimumScaleFactor(0.6)
                     if tools {
                         HStack(spacing: 8) {
                             if mapped { gpsButton }
@@ -811,7 +816,7 @@ struct HoleCard: View {
                 .foregroundStyle(.white)
                 .padding(.horizontal, 14).padding(.top, 12).padding(.bottom, 12)
             }
-            .frame(height: tools ? 232 : 190)
+            .frame(height: tools ? 222 : 172)
             .clipped()
             if let e = loc.error, mapped {
                 Text(e).font(.caption).foregroundStyle(Color.fcMuted).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14).padding(.vertical, 8)
@@ -851,29 +856,6 @@ struct HoleCard: View {
         } else {
             Button { askGPS = true } label: { Label("Use GPS", systemImage: "location.fill").lineLimit(1) }
         }
-    }
-
-    /// The big number in the photo's corner: yards to the pin (or the middle), with the front and back under it.
-    private func yardsBox(_ y: Geo.Yardages?, toPin: Int?, fromMe: Bool) -> some View {
-        let big = toPin ?? y?.m
-        let word = toPin != nil ? (fromMe ? "To pin" : "Pin · tee") : (fromMe ? "Middle" : "From tee")
-        return VStack(spacing: 0) {
-            if let big {
-                Label(word, systemImage: "flag.fill").font(.system(size: 10, weight: .bold)).tracking(1.1).textCase(.uppercase)
-                    .foregroundStyle(Color(UIColor(hex: 0xf0cf55))).lineLimit(1)
-                Text("\(big)").font(FCType.display(52)).monospacedDigit().lineLimit(1).contentTransition(.numericText())
-                    .padding(.vertical, -4)
-                let fb = [y?.f.map { "F \($0)" }, y?.b.map { "B \($0)" }].compactMap { $0 }.joined(separator: " · ")
-                if !fb.isEmpty { Text(fb).font(.system(size: 11, weight: .semibold)).foregroundStyle(Color(UIColor(hex: 0xd4e1d8))).lineLimit(1) }
-            } else {
-                Image(systemName: "flag.fill").font(.title2).foregroundStyle(Color(UIColor(hex: 0xf0cf55)))
-                Text("Green").font(.system(size: 11, weight: .bold)).textCase(.uppercase).padding(.top, 4)
-            }
-        }
-        .foregroundStyle(.white)
-        .padding(.horizontal, 14).padding(.vertical, 8)
-        .frame(minWidth: 96)
-        .background(Color.fcScrim.opacity(0.72), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
     private func stat(_ label: String, _ v: String) -> Text {
@@ -965,9 +947,9 @@ struct GreenYards: View {
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(axText)
+        .accessibilityLabel(axLabel)
     }
-    var axText: String {
+    private var axLabel: String {
         var parts: [String] = []
         if let pin { parts.append("Pin \(pin.label.lowercased())") }
         if let y {
