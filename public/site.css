@@ -537,3 +537,33 @@ footer .wrap{grid-template-columns:1.4fr 1fr 1fr 1fr 1fr}
 .bc-vis .scr .cam .bug{font-size:clamp(5px,.72vw,9px);left:1.7%;top:2.2%;padding:.5em .7em}
 @media (max-width:560px){.bc-vis .bug .sp{display:none}}
 .scr .cam img{width:100%;height:100%;object-fit:cover;display:block}
+
+/* Live motion (home) */
+.scr.cyc .lay{position:absolute;inset:0;width:100%;height:100%;opacity:0;transition:opacity .8s ease}
+.scr.cyc .lay.on{opacity:1}
+.onair{display:flex;gap:10px;align-items:center;justify-content:flex-start;margin-top:14px;padding-left:4px;font:600 .72rem var(--f-mono);letter-spacing:.12em;text-transform:uppercase;color:var(--on-green-muted)}
+.onair b{color:var(--flag);font-weight:600;min-width:16ch}
+.ticker{display:flex;align-items:stretch;background:#081510;color:var(--on-green);border-top:1px solid #1c3328;border-bottom:1px solid #1c3328;overflow:hidden;font-size:.95rem}
+.tk-tag{flex:none;display:flex;align-items:center;gap:8px;background:var(--red);color:#fff;font:600 .74rem var(--f-mono);letter-spacing:.14em;text-transform:uppercase;padding:12px 16px;z-index:1}
+.tk-tag i{width:7px;height:7px;border-radius:50%;background:#fff}
+.tk-track{flex:1;overflow:hidden;mask-image:linear-gradient(90deg,transparent,#000 4%,#000 96%,transparent)}
+.tk-run{display:flex;width:max-content;padding:12px 0}
+.tk-run span{white-space:nowrap;padding:0 28px;border-right:1px solid #1f3a2c;color:var(--on-green-muted)}
+.tk-run b{color:var(--flag);font:700 1rem var(--f-display);letter-spacing:.06em;text-transform:uppercase;margin-right:8px}
+.scrub{position:absolute;left:4%;right:4%;bottom:6%;height:3px;background:rgba(255,255,255,.3);border-radius:2px;line-height:0}
+.scrub i{display:block;height:100%;width:30%;background:#e5483f;border-radius:2px}
+.acefx{overflow:hidden}
+.acefx .burst{position:absolute;inset:0;pointer-events:none}
+@media (prefers-reduced-motion:no-preference){
+  .tk-tag i{animation:blink 1.4s infinite}
+  .tk-run.go{animation:tick 60s linear infinite}
+  .ticker:hover .tk-run.go{animation-play-state:paused}
+  @keyframes tick{to{transform:translateX(-50%)}}
+  .scrub i{animation:scrub 6s linear infinite}
+  @keyframes scrub{0%{width:0}100%{width:100%}}
+  .acefx img{animation:acezoom 6s ease-in-out infinite}
+  @keyframes acezoom{0%,100%{transform:scale(1)}8%{transform:scale(1.06)}16%{transform:scale(1)}}
+  .acefx .burst{background:radial-gradient(circle at 50% 45%,rgba(232,197,71,.55),transparent 55%);opacity:0;animation:burst 6s ease-out infinite}
+  @keyframes burst{0%{opacity:0}6%{opacity:1}30%{opacity:0}100%{opacity:0}}
+}
+@media (max-width:560px){.tk-tag{padding:10px 12px}.tk-run span{padding:0 18px}.onair span{display:none}}

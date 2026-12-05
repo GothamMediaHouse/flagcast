@@ -49,13 +49,27 @@
     </div>
     <div class="stage">
       <div class="livepill"><i></i>LIVE</div>
-      <div class="tv"><div class="scr"><img src="/img/board-par3.jpg" alt="Clubhouse TV showing the live par 3 camera" width="1600" height="900"><div class="cam"><video src="/img/par3-cam.mp4" poster="/img/par3-cam.jpg" muted loop playsinline autoplay preload="metadata" aria-label="Live tee shot on the par 3"></video><span class="bug">HOLE 7</span><span class="bug r"><i></i>LIVE</span></div></div></div>
+      <div class="tv"><div class="scr cyc" data-cycle><img src="/img/board-par3.jpg" alt="Clubhouse TV showing the live par 3 camera" width="1600" height="900"><div class="cam"><video src="/img/par3-cam.mp4" poster="/img/par3-cam.jpg" muted loop playsinline autoplay preload="metadata" aria-label="Live tee shot on the par 3"></video><span class="bug">HOLE 7</span><span class="bug r"><i></i>LIVE</span></div><img class="lay" data-label="Live leaderboard" src="/img/board-leaderboard.jpg" alt="" width="1600" height="900" loading="lazy"><img class="lay ace" data-label="Hole-in-one takeover" src="/img/board-ace.jpg" alt="" width="1600" height="900" loading="lazy"></div></div>
       <div class="tv-stand"></div>
+      <div class="onair" aria-hidden="true"><span>Now on the clubhouse TV</span><b data-onair>Par 3 cam · Hole 7</b></div>
       <div class="ph"><img src="/img/app-par3.jpg" alt="The par 3 cameras in the Flagcast app"></div>
     </div>
   </div>
 </header>
 
+<div class="ticker" aria-label="Example of what plays on the screens during a tournament">
+  <span class="tk-tag"><i></i>Live</span>
+  <div class="tk-track"><div class="tk-run">
+    <span><b>Hole 7</b> Linh N. holes out from the tee. Ace!</span>
+    <span><b>Closest to the pin</b> Drew N. 6 ft 2 in on 7</span>
+    <span><b>Leaderboard</b> Nguyen / Halloran move into 1st at −9</span>
+    <span><b>Hole 12</b> Riley B. long drive 284 yds, checked</span>
+    <span><b>Birdie</b> Rossi / Park on 15</span>
+    <span><b>Hole 16</b> Pro is live from the tee</span>
+    <span><b>Charity</b> $36,200 raised so far</span>
+    <span><b>Up next</b> Awards at 3 PM in the tent</span>
+  </div></div>
+</div>
 <div class="strip" aria-label="Made for">
   <div class="wrap"><span>Member-guests</span><b>·</b><span>Charity outings</span><b>·</b><span>Club championships</span><b>·</b><span>Corporate days</span><b>·</b><span>Pro-ams</span></div>
 </div>
@@ -81,12 +95,12 @@
         <p>Every tee shot plays live in the clubhouse, the tent and on players' phones, with the hole sponsor on screen each time someone tees off.</p>
       </article>
       <article>
-        <div class="bc-vis"><img src="/img/board-ace.jpg" alt="Hole-in-one takeover on a clubhouse screen" width="1600" height="900"></div>
+        <div class="bc-vis acefx"><img src="/img/board-ace.jpg" alt="Hole-in-one takeover on a clubhouse screen" width="1600" height="900"><span class="burst" aria-hidden="true"></span></div>
         <h3>Every ace, on every screen</h3>
         <p>When someone makes a hole-in-one, every TV at the club stops for the replay.</p>
       </article>
       <article>
-        <div class="bc-vis"><div class="scr"><img src="/img/board-par3.jpg" alt="Par 3 screen with the replay and closest to the pin" width="1600" height="900"><div class="cam"><img src="/img/par3-cam.jpg" alt=""><span class="bug">REPLAY</span></div></div></div>
+        <div class="bc-vis"><div class="scr"><img src="/img/board-par3.jpg" alt="Par 3 screen with the replay and closest to the pin" width="1600" height="900"><div class="cam"><video src="/img/par3-cam.mp4" poster="/img/par3-cam.jpg" muted loop playsinline autoplay preload="none" data-replay aria-hidden="true"></video><span class="bug">REPLAY</span><span class="scrub" aria-hidden="true"><i></i></span></div></div></div>
         <h3>Instant replay</h3>
         <p>Rewind any shot in seconds. Closest to the pin goes up the moment it’s measured.</p>
       </article>

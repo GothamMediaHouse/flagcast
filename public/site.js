@@ -117,3 +117,29 @@
     new ResizeObserver(fit).observe(box); fit();
   });
 })();
+
+// Live motion: hero TV cycles screens, ticker scrolls, screens tabs auto-advance
+(() => {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  // ticker: duplicate run so it loops seamlessly
+  document.querySelectorAll('.tk-run').forEach((r) => { r.innerHTML += r.innerHTML; r.classList.add('go'); });
+  // hero TV: par 3 cam -> leaderboard -> ace -> ...
+  document.querySelectorAll('[data-cycle]').forEach((scr) => {
+    const lays = [...scr.querySelectorAll('.lay')], lab = document.querySelector('[data-onair]');
+    const names = ['Par 3 cam · Hole 7', ...lays.map((l) => l.dataset.label)];
+    let i = 0, t;
+    const step = () => { i = (i + 1) % names.length; lays.forEach((l, k) => l.classList.toggle('on', k + 1 === i)); if (lab) lab.textContent = names[i]; t = setTimeout(step, i === 0 ? 7000 : 4500); };
+    t = setTimeout(step, 7000);
+    document.addEventListener('visibilitychange', () => { clearTimeout(t); if (!document.hidden) t = setTimeout(step, 4000); });
+  });
+  // replay card: start the clip when seen
+  document.querySelectorAll('video[data-replay]').forEach((v) => new IntersectionObserver(([e]) => { if (e.isIntersecting) { v.preload = 'auto'; v.play().catch(() => {}); } else v.pause(); }).observe(v));
+  // screens tabs: auto-advance until someone clicks one
+  const tabs = [...document.querySelectorAll('.screens .tabs button')];
+  if (tabs.length) {
+    let auto = true, k = 0, box = document.querySelector('.screens .show');
+    tabs.forEach((b) => b.addEventListener('click', (ev) => { if (ev.isTrusted) auto = false; }));
+    let vis = false; if (box) new IntersectionObserver(([e]) => { vis = e.isIntersecting; }).observe(box);
+    setInterval(() => { if (!auto || !vis || document.hidden) return; k = (tabs.findIndex((b) => b.getAttribute('aria-selected') === 'true') + 1) % tabs.length; tabs[k].click(); }, 5500);
+  }
+})();
