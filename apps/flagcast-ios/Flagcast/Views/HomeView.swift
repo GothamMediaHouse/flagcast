@@ -62,6 +62,8 @@ struct HomeView: View {
             .frame(maxWidth: .infinity)
         }
         .scrollDismissesKeyboard(.interactively)
+        // first page: the photo starts at the very top, behind the clock, logo and gear (no band above it)
+        .ignoresSafeArea(.container, edges: live == nil ? .top : [])
         .background { VStack(spacing: 0) { Color.fcGreen.frame(height: 300); Color.fcPaper }.ignoresSafeArea() }
         // first page: the photo runs up behind the logo and gear (no band); during a round the bar goes green when the page scrolls
         .toolbarBackground(Color.fcGreen, for: .navigationBar)
@@ -93,7 +95,7 @@ struct HomeView: View {
             // the club's logo during a round, else Flagcast's
             PillItem(placement: .topBarLeading) {
                 if let r = current, let st = Cache.load(r.id) { chip(BrandMark(brand: st.brand, height: 18)) }
-                else { chip(Image("Logo").resizable().scaledToFit().frame(height: 24).padding(.horizontal, 2)).accessibilityLabel("Flagcast") }
+                else { chip(Image("Logo").resizable().scaledToFit().frame(width: 86, height: 32)).accessibilityLabel("Flagcast") }
             }
             PillItem(placement: .topBarTrailing) {
                 Button { settings = true } label: { chip(Image(systemName: "gearshape.fill").font(.system(size: 17, weight: .semibold)).frame(width: 22, height: 22)) }.tint(.white).accessibilityLabel("Settings")
@@ -129,7 +131,7 @@ struct HomeView: View {
 
     /// a dark glass pill behind the logo and gear so they read over the photo (sized to the logo, not iOS 26's round bubble)
     private func chip(_ content: some View) -> some View {
-        content.padding(.horizontal, 12).frame(minWidth: 40, minHeight: 40)
+        content.fixedSize().padding(.horizontal, 12).frame(minWidth: 44, minHeight: 44)
             .background(.ultraThinMaterial, in: Capsule())
             .background(Color.fcScrim.opacity(0.35), in: Capsule())
             .overlay(Capsule().stroke(Color.white.opacity(0.16)))
@@ -152,7 +154,8 @@ struct HomeView: View {
         }
         .padding(.horizontal, 20).padding(.bottom, 18)
         .frame(maxWidth: 520, alignment: .leading)
-        .frame(maxWidth: .infinity, minHeight: 470, alignment: .bottom)
+        // taller by about the clock and logo row, since the page now starts at the top of the screen
+        .frame(maxWidth: .infinity, minHeight: 580, alignment: .bottom)
         .background {
             // the photo fills the top and fades into Flagcast green under the words
             GeometryReader { g in

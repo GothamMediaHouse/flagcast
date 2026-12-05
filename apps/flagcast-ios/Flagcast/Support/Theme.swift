@@ -123,7 +123,8 @@ struct BrandMark: View {
             ClubLogo(url: u).frame(height: height * 1.8, alignment: .leading).frame(maxWidth: 200, alignment: .leading)
                 .accessibilityLabel(brand.club.isEmpty ? "Club logo" : brand.club)
         } else {
-            Image("Logo").resizable().scaledToFit().frame(height: height).accessibilityLabel("Flagcast")
+            // a set width too, so a toolbar pill can't squeeze the wordmark
+            Image("Logo").resizable().scaledToFit().frame(width: height * 234 / 87, height: height).accessibilityLabel("Flagcast")
         }
     }
 }
