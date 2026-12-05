@@ -521,6 +521,14 @@ export class FlagcastClubs extends DurableObject {
       const tid = clip(b.id, 8).toLowerCase();
       const e = /^[a-z0-9]{8}$/.test(tid) ? (await this.liveEvents(scope, now, tid))[0] : null;
       if (!e) this.fail('You can’t switch that tournament any more. It’s over, or Flagcast changed what you can do.', 403);
+      // opening the switcher: every club TV is one of this tournament's screens (as when a Manager opens it), so each
+      // one has a "Following program" button even if no Manager opened this tournament yet
+      if (b.op === 'join') {
+        const tvs = e.club ? this.all('SELECT * FROM tvs WHERE club = ? ORDER BY added', e.club) : [];
+        let added = 0;
+        if (tvs.length) try { added = (await this.golf(e.id, 'tvjoin', { tvs: tvs.map((x) => ({ id: x.id, name: x.name, where: x.place || '' })) })).added || 0; } catch {}
+        return json({ ok: true, added });
+      }
       const { token, id, key, ...change } = b;
       const as = clip(this.liveRow(u.email)?.name, 40) || u.email.split('@')[0];
       const r = await this.env.GOLF.get(this.env.GOLF.idFromName(e.id)).fetch(new Request('https://golf/switch', { method: 'POST',

@@ -259,6 +259,8 @@ function open(id) {
   const mon = (mode) => `<iframe src="/golf/board/?e=${encodeURIComponent(id)}&program=${mode}" title="${mode === 'pv' ? 'Preview' : 'Program'}" allow="autoplay"></iframe>`;
   $('pvScreen').innerHTML = mon('pv'); $('pgmScreen').innerHTML = mon('monitor');
   stop = live(onState);
+  // the club's TVs become this tournament's screens (the state comes again when they do)
+  api('switch', { id, op: 'join' }).catch(() => {});
 }
 
 // ---- changes go through the club directory, which checks you're staff (clubs.js op 'switch') ----
@@ -326,7 +328,7 @@ const drawMix = () => $('mix').querySelectorAll('[data-mix]').forEach((b) => b.c
 // ---- which screens follow the switcher ----
 function drawFollow() {
   const p = P(), f = new Set(p?.follow || []), tvs = S.displays || [];
-  $('follow').innerHTML = `<b>Following program</b>${tvs.map((d) => `<button class="chip${f.has(d.id) ? ' on' : ''}" data-tv="${esc(d.id)}"><i></i>${esc(d.name || d.id)}${S.online && !S.online[d.id] ? ' <small>off</small>' : ''}</button>`).join('') || '<em>No club TVs in this tournament yet</em>'}
+  $('follow').innerHTML = `<b>Following program</b>${tvs.map((d) => `<button class="chip${f.has(d.id) ? ' on' : ''}" data-tv="${esc(d.id)}"><i></i>${esc(d.name || d.id)}${S.online && !S.online[d.id] ? ' <small>off</small>' : ''}</button>`).join('') || '<em>No TVs yet: add one in Screens</em>'}
     <button class="chip${p?.home ? ' on' : ''}" data-home><i></i>Stream at home</button>`;
   $('outTv').classList.toggle('on', f.size > 0); $('outTv').querySelector('b').textContent = f.size;
   $('outHome').classList.toggle('on', !!p?.home);

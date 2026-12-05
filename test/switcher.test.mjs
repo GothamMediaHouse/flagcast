@@ -64,6 +64,17 @@ r = await club('switch', { token: tok, id: ev.id, op: 'program', off: true }); a
 s = await state(ev.id); assert.equal(s.live.program, null);
 ok('Back to the playlists ends the program');
 
+// a club TV paired at another of the club's tournaments isn't one of this one's screens until the switcher opens it
+const club2 = (await admin('create', { name: `TV Club ${t}`, email: `tc-${t}@example.com`, credits: -1 })).made.club;
+const ev2 = (await admin('event', { club: club2, name: 'Pro-Am' })).made, ev3 = (await admin('event', { club: club2, name: 'Twilight' })).made;
+const hi = (await post('/golf/api/tv/hello', { kind: 'androidtv' })).j;
+assert.equal((await post('/golf/api/tv/add', { id: ev3.id, key: ev3.key, code: hi.code, name: 'Halfway house' })).status, 200);
+assert.ok(!((await state(ev2.id)).displays || []).some((d) => d.name === 'Halfway house'));
+await admin('golive-set', { email: crew, where: 'club', club: club2, name: 'Sam' });
+r = await club('switch', { token: tok, id: ev2.id, op: 'join' }); assert.equal(r.status, 200, JSON.stringify(r.j)); assert.equal(r.j.added, 1);
+assert.ok((await state(ev2.id)).displays.some((d) => d.name === 'Halfway house' && d.tv));
+ok('opening the switcher makes the club’s TVs this tournament’s screens');
+
 await admin('golive-remove', { email: crew });
 assert.equal((await club('switch', { token: tok, id: ev.id, op: 'program', src: { k: 'lb' } })).status, 403);
 ok('taking Can go live away stops the switcher at once');
