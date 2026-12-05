@@ -34,15 +34,19 @@ struct HomeView: View {
         let live = current
         ScrollView {
             VStack(spacing: 0) {
-                // the top: your round when you're in one, else the drawn hole with the big Scan button
+                // the top: your round when you're in one, else the course photo with the big Scan button
                 if let r = live { roundHero(r) } else { welcomeHero }
                 VStack(spacing: 12) {
                     if typing { codesCard }
                     if live == nil {
                         Text("No cart card?").fcLabel().frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 4)
-                        choiceRow("flag.fill", "Start a round", "Any course, your own group", yellow: false) { newRound = true }
-                        choiceRow("play.fill", opening ? "Opening the demo…" : "Try a demo", demoError ?? "Watch a live sample tournament", yellow: true) { Task { await openDemo() } }
-                            .disabled(opening)
+                        // side by side, so the first page fits on one screen
+                        HStack(alignment: .top, spacing: 10) {
+                            choiceTile("flag.fill", "Start a round", "Any course, your own group", yellow: false) { newRound = true }
+                            choiceTile("play.fill", opening ? "Opening…" : "Try a demo", demoError ?? "Watch a live sample tournament", yellow: true) { Task { await openDemo() } }
+                                .disabled(opening)
+                        }
+                        .fixedSize(horizontal: false, vertical: true)
                     } else {
                         moreCard
                     }
@@ -59,8 +63,9 @@ struct HomeView: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .background { VStack(spacing: 0) { Color.fcGreen.frame(height: 300); Color.fcPaper }.ignoresSafeArea() }
-        // clear over the picture, solid green once the page scrolls under the logo and gear
+        // first page: the photo runs up behind the logo and gear (no band); during a round the bar goes green when the page scrolls
         .toolbarBackground(Color.fcGreen, for: .navigationBar)
+        .toolbarBackground(live == nil ? Visibility.hidden : .automatic, for: .navigationBar)
         .toolbarColorScheme(.dark, for: .navigationBar)
         .onAppear { recents = Recents.all(); pros = ProSignIns.all() }
         .sheet(isPresented: $scanning) {
@@ -88,10 +93,10 @@ struct HomeView: View {
             // the club's logo during a round, else Flagcast's
             ToolbarItem(placement: .topBarLeading) {
                 if let r = current, let st = Cache.load(r.id) { BrandMark(brand: st.brand, height: 18) }
-                else { Image("Logo").resizable().scaledToFit().frame(height: 24).accessibilityLabel("Flagcast") }
+                else { chip(Image("Logo").resizable().scaledToFit().frame(height: 22).padding(.horizontal, 4)).accessibilityLabel("Flagcast") }
             }
             ToolbarItem(placement: .topBarTrailing) {
-                Button { settings = true } label: { Image(systemName: "gearshape.fill") }.tint(.white).accessibilityLabel("Settings")
+                Button { settings = true } label: { chip(Image(systemName: "gearshape.fill").frame(width: 22, height: 22)) }.tint(.white).accessibilityLabel("Settings")
             }
             // the PIN pad has no return key: put the form's button above the keyboard
             ToolbarItemGroup(placement: .keyboard) {
@@ -122,13 +127,24 @@ struct HomeView: View {
         }
     }
 
-    /// First open (or no round today): a golf hole drawn in Flagcast's colours, the promise, and one big yellow button.
+    /// a dark glass pill behind the logo and gear so they read over the photo. iOS 26 draws its own glass round toolbar items.
+    @ViewBuilder private func chip(_ content: some View) -> some View {
+        if #available(iOS 26.0, *) { content }
+        else {
+            content.padding(.horizontal, 10).frame(minWidth: 38, minHeight: 38)
+                .background(Color.fcScrim.opacity(0.42), in: Capsule())
+                .overlay(Capsule().stroke(Color.white.opacity(0.16)))
+        }
+    }
+
+    /// First open (or no round today): a real course photo, the promise, and one big yellow button.
     private var welcomeHero: some View {
         VStack(alignment: .leading, spacing: 0) {
             Spacer(minLength: 0)
             Text(Date.now.formatted(.dateTime.weekday(.wide).day().month(.wide)))
                 .font(.caption.weight(.semibold)).tracking(1.4).textCase(.uppercase).foregroundStyle(Color.fcFlag)
-            Text("Your round,\nlive.").font(FCType.display(56)).textCase(.uppercase).foregroundStyle(.white).lineSpacing(-8).padding(.top, 6)
+                .shadow(color: .black.opacity(0.6), radius: 4)
+            Text("Your round,\nlive.").font(FCType.display(50)).textCase(.uppercase).foregroundStyle(.white).lineSpacing(-8).padding(.top, 6)
             Text("Scores, GPS, the leaderboard and the par 3 cameras, on your phone.")
                 .font(.callout).foregroundStyle(Color(UIColor(hex: 0xd4e1d8))).padding(.top, 8)
                 .fixedSize(horizontal: false, vertical: true)
@@ -137,15 +153,23 @@ struct HomeView: View {
         }
         .padding(.horizontal, 20).padding(.bottom, 18)
         .frame(maxWidth: 520, alignment: .leading)
-        .frame(maxWidth: .infinity, minHeight: 440, alignment: .bottom)
+        .frame(maxWidth: .infinity, minHeight: 470, alignment: .bottom)
         .background {
-            ZStack {
-                HoleArt()
-                LinearGradient(stops: [.init(color: Color.fcScrim.opacity(0.55), location: 0), .init(color: .clear, location: 0.3),
-                                       .init(color: Color.fcScrim.opacity(0.15), location: 0.5), .init(color: Color.fcScrim.opacity(0.92), location: 1)],
-                               startPoint: .top, endPoint: .bottom)
+            // the photo fills the top and fades into Flagcast green under the words
+            GeometryReader { g in
+                ZStack(alignment: .top) {
+                    Color.fcGreen
+                    Image("CourseHero").resizable().scaledToFill()
+                        .frame(width: g.size.width, height: g.size.height * 0.78)
+                        .clipped()
+                    LinearGradient(stops: [.init(color: Color.fcScrim.opacity(0.4), location: 0), .init(color: .clear, location: 0.18),
+                                           .init(color: .clear, location: 0.32), .init(color: Color.fcGreen.opacity(0.88), location: 0.55),
+                                           .init(color: Color.fcGreen, location: 0.74)],
+                                   startPoint: .top, endPoint: .bottom)
+                }
             }
             .ignoresSafeArea(edges: .top)
+            .accessibilityHidden(true)
         }
     }
 
@@ -250,24 +274,24 @@ struct HomeView: View {
         .transition(.opacity)
     }
 
-    /// one quiet way in: icon, title, a line, and a chevron
-    private func choiceRow(_ icon: String, _ title: String, _ sub: String, yellow: Bool, action: @escaping () -> Void) -> some View {
+    /// a half-width card: icon on top, title, a line
+    private func choiceTile(_ icon: String, _ title: String, _ sub: String, yellow: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 0) {
                 Image(systemName: icon).font(.system(size: 16, weight: .bold))
-                    .frame(width: 40, height: 40)
+                    .frame(width: 38, height: 38)
                     .background(yellow ? Color.fcFlag : Color.fcGreen, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
                     .foregroundStyle(yellow ? Color.fcOnFlag : Color.fcFlag)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(title).font(.headline).foregroundStyle(Color.fcInk)
-                    Text(sub).font(.footnote).foregroundStyle(Color.fcMuted).lineLimit(2)
-                }
-                Spacer(minLength: 4)
-                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Color.fcMuted)
+                    .padding(.bottom, 12)
+                Text(title).font(.headline).foregroundStyle(Color.fcInk).lineLimit(1).minimumScaleFactor(0.8)
+                Text(sub).font(.footnote).foregroundStyle(Color.fcMuted).lineLimit(3).fixedSize(horizontal: false, vertical: true).padding(.top, 2)
+                Spacer(minLength: 0)
             }
-            .padding(.horizontal, 14).padding(.vertical, 12)
-            .background(Color.fcCard, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .padding(14)
+            .background(Color.fcCard, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             .shadow(color: Color.fcScrim.opacity(0.08), radius: 8, y: 3)
+            .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
         .buttonStyle(.plain)
     }
@@ -554,57 +578,5 @@ private struct ResumePhoto<Content: View>: View {
 struct DotLabel: LabelStyle {
     func makeBody(configuration: Configuration) -> some View {
         HStack(spacing: 5) { configuration.icon.font(.system(size: 6)); configuration.title }
-    }
-}
-
-/// A golf hole drawn in Flagcast's colours for the first page: mown stripes, trees, a fairway bending up to the green,
-/// bunkers and the flag. Our own picture (no photo), filling whatever space it's given.
-struct HoleArt: View {
-    var body: some View {
-        Canvas { ctx, size in
-            let s = max(size.width / 355, size.height / 470)
-            let ox = (size.width - 355 * s) / 2, oy = (size.height - 470 * s) / 2
-            func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: ox + x * s, y: oy + y * s) }
-            func circle(_ x: CGFloat, _ y: CGFloat, _ r: CGFloat) -> Path { Path(ellipseIn: CGRect(x: ox + (x - r) * s, y: oy + (y - r) * s, width: 2 * r * s, height: 2 * r * s)) }
-            func oval(_ x: CGFloat, _ y: CGFloat, _ rx: CGFloat, _ ry: CGFloat) -> Path { Path(ellipseIn: CGRect(x: ox + (x - rx) * s, y: oy + (y - ry) * s, width: 2 * rx * s, height: 2 * ry * s)) }
-            let all = Path(CGRect(origin: .zero, size: size))
-            ctx.fill(all, with: .color(Color(UIColor(hex: 0x1b4a33))))
-            // mowing stripes
-            ctx.drawLayer { l in
-                l.translateBy(x: size.width / 2, y: size.height / 2)
-                l.rotate(by: .degrees(-28))
-                let w = 17 * s, big = max(size.width, size.height) * 1.5
-                for i in -40...40 { l.fill(Path(CGRect(x: CGFloat(i) * 2 * w, y: -big, width: w, height: 2 * big)), with: .color(.black.opacity(0.06))) }
-            }
-            // trees
-            for (x, y, r, dark) in [(40.0, 60.0, 34.0, true), (70, 40, 26, false), (320, 300, 40, true), (300, 340, 28, false), (20, 330, 30, true)] {
-                ctx.fill(circle(x, y, r), with: .color(Color(UIColor(hex: dark ? 0x0f3322 : 0x123a27))))
-            }
-            // the hole, moved left and down so the green sits under the logo row
-            let dx: CGFloat = -75, dy: CGFloat = 55
-            var fw = Path()
-            fw.move(to: p(120 + dx, 470 + dy))
-            fw.addCurve(to: p(170 + dx, 230 + dy), control1: p(140 + dx, 380 + dy), control2: p(120 + dx, 300 + dy))
-            fw.addCurve(to: p(255 + dx, 95 + dy), control1: p(210 + dx, 170 + dy), control2: p(250 + dx, 140 + dy))
-            fw.addLine(to: p(305 + dx, 105 + dy))
-            fw.addCurve(to: p(230 + dx, 250 + dy), control1: p(300 + dx, 160 + dy), control2: p(260 + dx, 200 + dy))
-            fw.addCurve(to: p(190 + dx, 470 + dy), control1: p(190 + dx, 320 + dy), control2: p(200 + dx, 390 + dy))
-            fw.closeSubpath()
-            ctx.fill(fw, with: .color(Color(UIColor(hex: 0x3c8a55))))
-            ctx.fill(oval(282 + dx, 82 + dy, 52, 38), with: .color(Color(UIColor(hex: 0x2a6e3e))))
-            let g = oval(282 + dx, 82 + dy, 44, 31)
-            ctx.fill(g, with: .radialGradient(Gradient(colors: [Color(UIColor(hex: 0x6cc985)), Color(UIColor(hex: 0x2f8a4c))]),
-                                              center: p(290 + dx, 72 + dy), startRadius: 0, endRadius: 50 * s))
-            let sand = Color(UIColor(hex: 0xe7d9b0))
-            ctx.fill(oval(218 + dx, 110 + dy, 17, 11), with: .color(sand))
-            ctx.fill(oval(330 + dx, 120 + dy, 14, 10), with: .color(sand))
-            // the flag
-            ctx.fill(oval(290 + dx, 79 + dy, 4, 2), with: .color(Color(UIColor(hex: 0x0b2219))))
-            var pole = Path(); pole.move(to: p(290 + dx, 78 + dy)); pole.addLine(to: p(290 + dx, 40 + dy))
-            ctx.stroke(pole, with: .color(.white), lineWidth: 2.4 * s)
-            var flag = Path(); flag.move(to: p(290 + dx, 40 + dy)); flag.addLine(to: p(312 + dx, 47 + dy)); flag.addLine(to: p(290 + dx, 54 + dy)); flag.closeSubpath()
-            ctx.fill(flag, with: .color(Color(UIColor(hex: 0xe8c547))))
-        }
-        .accessibilityHidden(true)
     }
 }
