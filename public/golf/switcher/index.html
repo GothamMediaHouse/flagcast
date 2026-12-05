@@ -245,8 +245,11 @@ async function start() {
   const want = eventId();
   if (want && events.some((e) => e.id === want)) return open(want);
   if (events.length === 1) return open(events[0].id);
-  gate('Which tournament?', `<ul>${events.map((e) => `<li><button data-ev="${esc(e.id)}"><b>${esc(e.name)}</b><span>${esc([e.clubName, e.date].filter(Boolean).join(' · '))}</span></button></li>`).join('')}</ul>`);
+  gate('Which tournament?', `${events.length > 8 ? '<input id="evFind" type="search" placeholder="Find a tournament or club" aria-label="Find a tournament" style="width:100%;margin:6px 0 10px;background:var(--panel-2);border:1px solid var(--line);border-radius:8px;padding:10px">' : ''}<ul id="evList">${evItems('')}</ul>`);
+  $('evFind')?.focus();
 }
+const evItems = (f) => events.filter((e) => !f || `${e.name} ${e.clubName}`.toLowerCase().includes(f)).map((e) => `<li><button data-ev="${esc(e.id)}"><b>${esc(e.name)}</b><span>${esc([e.clubName, e.date].filter(Boolean).join(' · '))}</span></button></li>`).join('');
+$('gateMore').addEventListener('input', (e) => { if (e.target.id === 'evFind') $('evList').innerHTML = evItems(e.target.value.trim().toLowerCase()); });
 $('gateMore').onclick = (e) => { const b = e.target.closest('[data-ev]'); if (b) open(b.dataset.ev); };
 $('evPick').onchange = () => open($('evPick').value);
 function open(id) {
@@ -255,7 +258,7 @@ function open(id) {
   S = null; drawn = {};
   $('gate').hidden = true; $('app').hidden = false;
   $('evPick').hidden = events.length < 2;
-  $('evPick').innerHTML = events.map((e) => `<option value="${esc(e.id)}"${e.id === id ? ' selected' : ''}>${esc(e.name)}</option>`).join('');
+  $('evPick').innerHTML = events.map((e) => `<option value="${esc(e.id)}"${e.id === id ? ' selected' : ''}>${esc(e.name)}${e.clubName ? ` · ${esc(e.clubName)}` : ''}</option>`).join('');
   const mon = (mode) => `<iframe src="/golf/board/?e=${encodeURIComponent(id)}&program=${mode}" title="${mode === 'pv' ? 'Preview' : 'Program'}" allow="autoplay"></iframe>`;
   $('pvScreen').innerHTML = mon('pv'); $('pgmScreen').innerHTML = mon('monitor');
   stop = live(onState);

@@ -75,6 +75,17 @@ r = await club('switch', { token: tok, id: ev2.id, op: 'join' }); assert.equal(r
 assert.ok((await state(ev2.id)).displays.some((d) => d.name === 'Halfway house' && d.tv));
 ok('opening the switcher makes the club’s TVs this tournament’s screens');
 
+// Flagcast staff: every tournament, even one that's over, any club
+const boss = `boss-${t}@example.com`, btok = await signIn(boss);
+await admin('staff-add', { email: boss });
+const past = (await admin('event', { club: B, name: 'Last spring' })).made;
+const pset = (await post(`/golf/api/${past.id}/desk`, { key: past.key, op: 'get' })).j;
+await post(`/golf/api/${past.id}/desk`, { key: past.key, op: 'save', setup: { ...pset, date: '2025-04-12', rounds: [{ date: '2025-04-12' }] } });
+r = await club('switchers', { token: btok }); assert.equal(r.j.staff, true);
+const ids = r.j.events.map((e) => e.id); assert.ok(ids.includes(past.id) && ids.includes(ev.id) && ids.includes(other.id)); assert.ok(r.j.events.every((e) => !e.key));
+r = await club('switch', { token: btok, id: past.id, op: 'program', src: { k: 'lb' } }); assert.equal(r.status, 200, JSON.stringify(r.j));
+ok('Flagcast staff can switch any tournament, even one that’s over');
+
 await admin('golive-remove', { email: crew });
 assert.equal((await club('switch', { token: tok, id: ev.id, op: 'program', src: { k: 'lb' } })).status, 403);
 ok('taking Can go live away stops the switcher at once');

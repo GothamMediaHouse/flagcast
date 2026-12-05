@@ -256,6 +256,13 @@ export class FlagcastClubs extends DurableObject {
     }));
     return out.filter(Boolean).sort((a, b) => (a.date || '9').localeCompare(b.date || '9'));
   }
+  // every tournament Flagcast staff can switch: not deleted or archived, its club not deleted; newest first
+  anyEvents(id = '') {
+    return this.all(`SELECT e.id, e.key, e.name, e.club, c.name AS clubName, e.created FROM events e LEFT JOIN clubs c ON c.id = e.club
+      WHERE e.hidden = 0 AND e.archived = 0 AND (e.casual IS NULL OR e.casual = 0) AND (c.status IS NULL OR c.status NOT IN ('deleted', 'purged'))${id ? ' AND e.id = ?' : ''}
+      ORDER BY e.created DESC LIMIT 300`, ...(id ? [id] : []))
+      .map((e) => ({ id: e.id, key: e.key, name: e.name || 'Tournament', club: e.club || '', clubName: e.clubName || '', date: '' }));
+  }
   // club branding (brand.js): what its tournaments show instead of the Flagcast logo
   brandOf(c) { return { logo: c?.logo || '', accent: c?.accent || '', powered: !!c?.powered }; }
   logoURL(c) { return c?.logo ? `/golf/api/club/logo/${c.id}?v=${logoVersion(c.logo)}` : ''; }
@@ -517,9 +524,10 @@ export class FlagcastClubs extends DurableObject {
     if (op === 'switchers' || op === 'switch') {
       const u = this.who(b.token), scope = this.liveScope(u.email);
       if (!scope) this.fail('The switcher is for Flagcast staff and camera crew. Ask Flagcast.', 403);
-      if (op === 'switchers') return json({ events: (await this.liveEvents(scope, now)).map(({ key, ...e }) => e), staff: this.staffEmail(u.email) });
-      const tid = clip(b.id, 8).toLowerCase();
-      const e = /^[a-z0-9]{8}$/.test(tid) ? (await this.liveEvents(scope, now, tid))[0] : null;
+      // Flagcast staff can switch any tournament (past, upcoming, any club's); camera crew get the ones on now
+      const staff = this.staffEmail(u.email), tid = clip(b.id, 8).toLowerCase();
+      if (op === 'switchers') return json({ events: (staff ? this.anyEvents() : await this.liveEvents(scope, now)).map(({ key, ...e }) => e), staff });
+      const e = !/^[a-z0-9]{8}$/.test(tid) ? null : staff ? this.anyEvents(tid)[0] : (await this.liveEvents(scope, now, tid))[0];
       if (!e) this.fail('You can’t switch that tournament any more. It’s over, or Flagcast changed what you can do.', 403);
       // opening the switcher: every club TV is one of this tournament's screens (as when a Manager opens it), so each
       // one has a "Following program" button even if no Manager opened this tournament yet
