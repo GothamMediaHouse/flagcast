@@ -53,6 +53,33 @@ iframe#board { position: absolute; inset: 0; width: 100%; height: 100%; border: 
 #demohint { font-size: 1.1vw; color: var(--dim); }
 #demobar { position: absolute; right: 2vw; top: 1.6vw; z-index: 6; font-family: var(--f-mono); font-size: 1vw; letter-spacing: .14em; padding: .5vw 1vw; }
 #offline { position: absolute; left: 2vw; bottom: 1.6vw; font-family: var(--f-mono); font-size: 1vw; color: #c98b7f; display: none; z-index: 5; background: rgba(0,0,0,.6); padding: .3vw .8vw; border-radius: .4vw; }
+/* TV options (OK on a connected TV): Reload, Pair a new code, Close; then "are you sure?" */
+#veil { position: absolute; inset: 0; background: rgba(4,8,6,.62); z-index: 8; display: none; }
+#veil.on { display: block; }
+.sheet { position: absolute; z-index: 9; background: var(--panel); border: 1px solid #2c4537; border-radius: 1.6vw; box-shadow: 0 1vw 4vw rgba(0,0,0,.6); display: none; }
+.sheet.on { display: block; }
+#opts { right: 3.6vw; top: 50%; transform: translateY(-50%); width: 27vw; padding: 1.8vw 1.8vw 1.4vw; }
+#opts .lab { font-family: var(--f-mono); font-size: .95vw; letter-spacing: .18em; text-transform: uppercase; color: var(--dim); }
+#opts .nm { font-family: var(--f-display); font-weight: 800; font-size: 2.2vw; text-transform: uppercase; margin: .4vw 0 .2vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#opts .club { font-size: 1.15vw; color: #c9d6cc; margin-bottom: 1.4vw; }
+.opt { display: flex; align-items: center; gap: 1vw; width: 100%; border: 0; border-radius: 1vw; padding: 1vw 1.2vw; margin-bottom: .7vw; font: 600 1.4vw Inter, system-ui, sans-serif;
+  background: #13261d; color: #dfe8e1; cursor: pointer; text-align: left; }
+.opt .ic { width: 1.8vw; text-align: center; }
+.opt.f { background: var(--flag); color: #1a1a10; outline: .2vw solid #fff; outline-offset: .2vw; }
+#opts .foot, #optmsg { font-family: var(--f-mono); font-size: 1vw; color: #6f8577; margin-top: 1vw; line-height: 1.5; }
+#optmsg { color: #c98b7f; margin-top: .4vw; }
+#sure { left: 50%; top: 50%; transform: translate(-50%, -50%); width: 42vw; padding: 2.6vw 2.8vw 2.2vw; text-align: center; }
+#sure h2 { font-family: var(--f-display); font-weight: 800; font-size: 2.8vw; text-transform: uppercase; margin: 0 0 1vw; }
+#sure p { font-size: 1.35vw; color: #c9d6cc; line-height: 1.5; margin: 0 0 1.8vw; }
+#sure .row { display: flex; gap: 1vw; justify-content: center; }
+#sure .opt { width: auto; min-width: 15vw; justify-content: center; margin: 0; }
+#hint { position: absolute; left: 2vw; top: 1.6vw; z-index: 7; background: rgba(0,0,0,.72); border: 1px solid #2c4537; border-radius: 2vw; padding: .7vw 1.6vw;
+  font: 500 1.2vw var(--f-mono); color: #dfe8e1; letter-spacing: .05em; display: none; }
+#hint.on { display: block; }
+#hint kbd { background: var(--flag); color: #1a1a10; border-radius: .5vw; padding: .1vw .7vw; font: 700 1.1vw var(--f-mono); margin: 0 .2vw; }
+#toast { position: absolute; left: 50%; top: 2.2vw; transform: translateX(-50%); z-index: 7; background: #173d2b; border: 1px solid #2f6b4c; border-radius: 2vw;
+  padding: .6vw 1.6vw; font-size: 1.2vw; color: #dff3e6; white-space: nowrap; display: none; }
+#toast.on { display: block; }
 </style>
 </head>
 <body>
@@ -89,6 +116,24 @@ iframe#board { position: absolute; inset: 0; width: 100%; height: 100%; border: 
 <iframe id="board" title="Leaderboard" hidden allow="autoplay; fullscreen"></iframe>
 <button class="demo" id="demobar" hidden>DEMO · CONNECT YOUR CLUB</button>
 <div id="offline">Reconnecting…</div>
+<div id="hint">Press <kbd>OK</kbd> for TV options</div>
+<div id="toast"></div>
+<div id="veil"></div>
+<section class="sheet" id="opts" role="dialog" aria-label="TV options">
+  <div class="lab">This TV</div>
+  <div class="nm" id="optname">This TV</div>
+  <div class="club" id="optclub"></div>
+  <button class="opt" data-act="reload"><span class="ic">↻</span>Reload screen</button>
+  <button class="opt" data-act="new"><span class="ic">⇄</span>Pair a new code</button>
+  <button class="opt" data-act="close"><span class="ic">✕</span>Close</button>
+  <div id="optmsg"></div>
+  <div class="foot">Back closes this. To leave the app, press Home.</div>
+</section>
+<section class="sheet" id="sure" role="dialog" aria-label="Pair a new code?">
+  <h2>Pair a new code?</h2>
+  <p id="surep">This TV leaves the club and comes off its TV list in the Manager. It will show a new code you can add to any club.</p>
+  <div class="row"><button class="opt" data-act="cancel">Cancel</button><button class="opt" data-act="leave">Pair a new code</button></div>
+</section>
 <script type="module">
 const $ = (id) => document.getElementById(id);
 const q = new URLSearchParams(location.search);
@@ -157,13 +202,65 @@ $('demoBtn').addEventListener('click', startDemo);
 $('demobar').addEventListener('click', () => stopDemo());
 // the Android TV / Fire TV app passes the remote's OK and Back here first: true = the page handled it
 window.fcTv = (key) => {
+  if (menuKey(key)) return true;
+  if (key !== 'ok' && key !== 'back') return false;
   if (key === 'ok' && !demo && $('pair').classList.contains('on')) { startDemo(); return true; }
   if (key === 'ok' && demo) { stopDemo(); return true; }
   if (key === 'back' && demo) { stopDemo(); return true; }
   return false;
 };
 // a remote's Back: Escape, Backspace, or GoBack / BrowserBack on TV browsers
-addEventListener('keydown', (e) => { if (demo && ['Escape', 'Backspace', 'GoBack', 'BrowserBack'].includes(e.key)) { e.preventDefault(); stopDemo(); } });
+addEventListener('keydown', (e) => {
+  const k = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', Enter: 'ok', ' ': 'ok', Escape: 'back', Backspace: 'back', GoBack: 'back', BrowserBack: 'back' }[e.key];
+  if (k && menuKey(k)) { e.preventDefault(); return; }
+  if (demo && k === 'back') { e.preventDefault(); stopDemo(); }
+});
+
+// ---- TV options: OK on a connected TV (the club's screen or its board) ----
+let menu = '', pick = 0, menuTimer = 0, last = null;
+const btns = () => [...$(menu === 'sure' ? 'sure' : 'opts').querySelectorAll('.opt')];
+const paint = () => btns().forEach((b, i) => b.classList.toggle('f', i === pick));
+const connected = () => !!store.get('fc.tv.token') && !demo;
+function openMenu(which, at = 0) {
+  menu = which; pick = at;
+  $('veil').classList.add('on'); $('opts').classList.toggle('on', which === 'opts'); $('sure').classList.toggle('on', which === 'sure');
+  $('hint').classList.remove('on');
+  if (which === 'opts') {
+    $('optname').textContent = last?.tv?.name || 'This TV'; $('optclub').textContent = last?.club?.name || ''; $('optmsg').textContent = '';
+  } else $('surep').innerHTML = `This TV leaves <b>${esc(last?.club?.name || 'its club')}</b> and comes off its TV list in the Manager. It will show a new code you can add to any club.`;
+  paint(); btns()[pick]?.focus({ preventScroll: true }); stillThere();
+}
+function closeMenu() { menu = ''; clearTimeout(menuTimer); for (const id of ['veil', 'opts', 'sure']) $(id).classList.remove('on'); }
+const stillThere = () => { clearTimeout(menuTimer); menuTimer = setTimeout(closeMenu, 15000); }; // never left stuck on a club TV
+// the remote's keys while a menu is open (or OK to open it): true = used here
+function menuKey(k) {
+  if (!menu) { if (k === 'ok' && connected() && !$('pair').classList.contains('on')) { openMenu('opts', 1); return true; } return false; }
+  stillThere();
+  const n = btns().length, across = menu === 'sure';
+  if (k === (across ? 'left' : 'up')) pick = (pick + n - 1) % n;
+  else if (k === (across ? 'right' : 'down')) pick = (pick + 1) % n;
+  else if (k === 'back') { if (menu === 'sure') openMenu('opts', 1); else closeMenu(); return true; }
+  else if (k === 'ok') { act(btns()[pick].dataset.act); return true; }
+  paint(); btns()[pick]?.focus({ preventScroll: true }); return true;
+}
+async function act(a) {
+  if (a === 'close') return closeMenu();
+  if (a === 'reload') return location.reload();
+  if (a === 'new') return openMenu('sure', 1);
+  if (a === 'cancel') return openMenu('opts', 1);
+  if (a === 'leave') {
+    const token = store.get('fc.tv.token'), club = last?.club?.name || '';
+    const r = await post('leave', { token }).catch(() => null);
+    if (!r || (r.status >= 500)) { openMenu('opts', 1); $('optmsg').textContent = 'Can’t reach Flagcast. Check the TV’s internet and try again.'; return; }
+    closeMenu(); store.set('fc.tv.token', ''); last = null; current = ''; $('board').src = 'about:blank'; pairing = null;
+    toast(club ? `✓ This TV left ${club}` : '✓ This TV is ready for a new club');
+    return pair();
+  }
+}
+for (const b of document.querySelectorAll('.sheet .opt')) b.addEventListener('click', () => act(b.dataset.act));
+const toast = (t) => { $('toast').textContent = t; $('toast').classList.add('on'); setTimeout(() => $('toast').classList.remove('on'), 6000); };
+let hinted = false;
+const hint = () => { if (hinted) return; hinted = true; $('hint').classList.add('on'); setTimeout(() => $('hint').classList.remove('on'), 10000); };
 
 // ---- connected: what to show now ----
 let current = '', sponsorsFor = '';
@@ -173,8 +270,9 @@ async function now() {
   const r = await post('now', { token, today: today() }).catch(() => null);
   $('offline').style.display = r ? 'none' : 'block';
   if (!r) return later(now, 20000);
-  if (r.unpaired || r.status === 401) { store.set('fc.tv.token', ''); current = ''; $('board').src = 'about:blank'; return pair(); }
+  if (r.unpaired || r.status === 401) { closeMenu(); last = null; store.set('fc.tv.token', ''); current = ''; $('board').src = 'about:blank'; return pair(); }
   if (r.error) return later(now, 30000);
+  last = r; hint();
   if (r.event) {
     const src = `/g/${r.event.id}/board?screen=${encodeURIComponent(r.tv.id)}`;
     if (current !== src) { current = src; $('board').src = src; }

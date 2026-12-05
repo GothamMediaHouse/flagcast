@@ -113,6 +113,67 @@
     <Label id="offline" text="Reconnecting…" translation="[40,1030]" visible="false" color="0xC98B7FFF">
       <Font role="font" uri="font:SystemFontFile" size="22" />
     </Label>
+    <!-- TV options (OK or ✱ on a club's screen): Reload screen, Pair a new code, Close; then "are you sure?" -->
+    <Group id="hint" translation="[40,28]" visible="false">
+      <Rectangle width="470" height="54" color="0x000000C0" />
+      <Label text="Press OK or ✱ for TV options" translation="[0,13]" width="470" horizAlign="center" color="0xDFE8E1FF">
+        <Font role="font" uri="font:SystemFontFile" size="24" />
+      </Label>
+    </Group>
+    <Rectangle id="veil" width="1920" height="1080" color="0x040806A8" visible="false" />
+    <Group id="opts" translation="[1300,290]" visible="false">
+      <Rectangle width="580" height="500" color="0x0D1A14FF" />
+      <Label id="optLab" text="THIS TV" translation="[40,34]" width="500" horizAlign="left" color="0x8FA596FF">
+        <Font role="font" uri="font:SystemFontFile" size="18" />
+      </Label>
+      <Label id="optName" translation="[40,62]" width="500" horizAlign="left" color="0xEEF3ECFF">
+        <Font role="font" uri="font:BoldSystemFontFile" size="44" />
+      </Label>
+      <Label id="optClub" translation="[40,122]" width="500" horizAlign="left" color="0xC9D6CCFF">
+        <Font role="font" uri="font:SystemFontFile" size="24" />
+      </Label>
+      <Rectangle id="o0" translation="[40,178]" width="500" height="74" color="0x13261DFF" />
+      <Label id="o0t" text="↻   Reload screen" translation="[70,198]" width="460" horizAlign="left" color="0xDFE8E1FF">
+        <Font role="font" uri="font:BoldSystemFontFile" size="28" />
+      </Label>
+      <Rectangle id="o1" translation="[40,264]" width="500" height="74" color="0x13261DFF" />
+      <Label id="o1t" text="⇄   Pair a new code" translation="[70,284]" width="460" horizAlign="left" color="0xDFE8E1FF">
+        <Font role="font" uri="font:BoldSystemFontFile" size="28" />
+      </Label>
+      <Rectangle id="o2" translation="[40,350]" width="500" height="74" color="0x13261DFF" />
+      <Label id="o2t" text="✕   Close" translation="[70,370]" width="460" horizAlign="left" color="0xDFE8E1FF">
+        <Font role="font" uri="font:BoldSystemFontFile" size="28" />
+      </Label>
+      <Label id="optFoot" text="Back closes this. To leave the app, press Home." translation="[40,444]" width="500" horizAlign="left" color="0x6F8577FF">
+        <Font role="font" uri="font:SystemFontFile" size="18" />
+      </Label>
+    </Group>
+    <Group id="sure" translation="[520,310]" visible="false">
+      <Rectangle width="880" height="440" color="0x0D1A14FF" />
+      <Label id="sureHead" text="PAIR A NEW CODE?" translation="[40,44]" width="800" horizAlign="center" color="0xEEF3ECFF">
+        <Font role="font" uri="font:BoldSystemFontFile" size="52" />
+      </Label>
+      <Label id="sureText" translation="[80,130]" width="720" horizAlign="center" color="0xC9D6CCFF" wrap="true" lineSpacing="8">
+        <Font role="font" uri="font:SystemFontFile" size="26" />
+      </Label>
+      <Rectangle id="s0" translation="[110,320]" width="310" height="76" color="0x13261DFF" />
+      <Label id="s0t" text="Cancel" translation="[110,340]" width="310" horizAlign="center" color="0xDFE8E1FF">
+        <Font role="font" uri="font:BoldSystemFontFile" size="28" />
+      </Label>
+      <Rectangle id="s1" translation="[460,320]" width="310" height="76" color="0x13261DFF" />
+      <Label id="s1t" text="Pair a new code" translation="[460,340]" width="310" horizAlign="center" color="0xDFE8E1FF">
+        <Font role="font" uri="font:BoldSystemFontFile" size="28" />
+      </Label>
+    </Group>
+    <Group id="note" translation="[560,30]" visible="false">
+      <Rectangle width="800" height="58" color="0x173D2BFF" />
+      <Label id="noteText" translation="[0,14]" width="800" horizAlign="center" color="0xDFF3E6FF">
+        <Font role="font" uri="font:SystemFontFile" size="26" />
+      </Label>
+    </Group>
+    <Timer id="menuTimer" repeat="false" duration="15" />
+    <Timer id="hintTimer" repeat="false" duration="10" />
+    <Timer id="noteTimer" repeat="false" duration="6" />
     <Timer id="tick" repeat="true" duration="1" />
     <Timer id="again" repeat="false" duration="3" />
   </children>

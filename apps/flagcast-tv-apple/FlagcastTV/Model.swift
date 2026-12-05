@@ -4,6 +4,7 @@ import Foundation
 // app keeps working when the server adds pages.
 
 struct Hello: Decodable { var code: String; var pair: String; var exp: Double }
+struct Left: Decodable { var ok: Bool?; var club: String? }
 struct Wait: Decodable { var waiting: Bool?; var expired: Bool?; var tv: String?; var token: String? }
 
 struct Now: Decodable {

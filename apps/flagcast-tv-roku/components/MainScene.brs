@@ -14,6 +14,13 @@ sub init()
     m.top.findNode("tick").observeField("fire", "onTick")
     m.top.findNode("tick").control = "start"
     m.top.findNode("again").observeField("fire", "nextStep")
+    m.top.findNode("menuTimer").observeField("fire", "closeMenu")
+    m.top.findNode("hintTimer").observeField("fire", "hideHint")
+    m.top.findNode("noteTimer").observeField("fire", "hideNote")
+    m.menu = ""
+    m.pick = 0
+    m.last = invalid
+    m.hinted = false
     m.top.setFocus(true)
     nextStep()
 end sub
@@ -107,13 +114,20 @@ sub onResult()
             later(3)
         end if
     else if op = "now"
-        if s = 401
+        if token() = ""
+            ' this TV just left its club (Pair a new code): the answer is old
+            nextStep()
+        else if s = 401
+            closeMenu()
+            m.last = invalid
             m.reg.Delete("token")
             m.reg.Flush()
             m.pairing = invalid
             stopVideo()
             nextStep()
         else if s = 200 and j.tv <> invalid
+            m.last = j
+            showHint()
             if j.event <> invalid and j.feed <> invalid
                 showBoard(j.feed)
                 later(10)
@@ -791,23 +805,163 @@ sub addSponsor(parent as Object, s as Object, x as Integer, y as Integer, w as I
 end sub
 
 ' OK on the code screen: "Watch a demo" (the live Demo tournament). Back leaves the demo for the code (a new one if
-' it ran out). Otherwise OK checks now (handy if a TV looks stuck)
+' it ran out). On a club's screen OK or ✱ opens TV options (Reload screen, Pair a new code, Close)
 function onKeyEvent(key as String, press as Boolean) as Boolean
-    if press and key = "OK" and token() = "" and not m.demo and m.top.findNode("pair").visible
+    if not press then return false
+    if m.menu <> "" then return menuKey(key)
+    if key = "OK" and token() = "" and not m.demo and m.top.findNode("pair").visible
         m.demo = true
         nextStep()
         return true
     end if
-    if press and key = "back" and m.demo
+    if key = "back" and m.demo
         m.demo = false
         stopVideo()
         m.pairing = invalid
         nextStep()
         return true
     end if
-    if press and key = "OK"
-        nextStep()
+    if (key = "OK" or key = "options") and token() <> "" and not m.demo
+        openMenu("opts", 1)
         return true
     end if
     return false
 end function
+
+' ---- TV options ----
+sub openMenu(which as String, at as Integer)
+    m.menu = which
+    m.pick = at
+    m.top.findNode("veil").visible = true
+    m.top.findNode("opts").visible = (which = "opts")
+    m.top.findNode("sure").visible = (which = "sure")
+    hideHint()
+    club = ""
+    name = "This TV"
+    if m.last <> invalid
+        if m.last.club <> invalid and m.last.club.name <> invalid then club = m.last.club.name
+        if m.last.tv <> invalid and m.last.tv.name <> invalid then name = m.last.tv.name
+    end if
+    if which = "opts"
+        m.top.findNode("optName").text = UCase(name)
+        m.top.findNode("optClub").text = club
+    else
+        if club = "" then club = "its club"
+        m.top.findNode("sureText").text = "This TV leaves " + club + " and comes off its TV list in the Manager. It will show a new code you can add to any club."
+    end if
+    paintMenu()
+    stillThere()
+end sub
+
+sub closeMenu()
+    m.menu = ""
+    m.top.findNode("menuTimer").control = "stop"
+    for each id in ["veil", "opts", "sure"]
+        m.top.findNode(id).visible = false
+    end for
+end sub
+
+' never left stuck open on a club TV
+sub stillThere()
+    t = m.top.findNode("menuTimer")
+    t.control = "stop"
+    t.control = "start"
+end sub
+
+sub paintMenu()
+    if m.menu = "sure" then ids = ["s0", "s1"] else ids = ["o0", "o1", "o2"]
+    for i = 0 to ids.Count() - 1
+        sel = (i = m.pick)
+        if sel then m.top.findNode(ids[i]).color = "0xE8C547FF" else m.top.findNode(ids[i]).color = "0x13261DFF"
+        if sel then m.top.findNode(ids[i] + "t").color = "0x1A1A10FF" else m.top.findNode(ids[i] + "t").color = "0xDFE8E1FF"
+    end for
+end sub
+
+function menuKey(key as String) as Boolean
+    stillThere()
+    if m.menu = "sure"
+        n = 2
+        prevKey = "left"
+        nextKey = "right"
+    else
+        n = 3
+        prevKey = "up"
+        nextKey = "down"
+    end if
+    if key = prevKey
+        m.pick = (m.pick + n - 1) mod n
+    else if key = nextKey
+        m.pick = (m.pick + 1) mod n
+    else if key = "back" or key = "options"
+        if m.menu = "sure" then openMenu("opts", 1) else closeMenu()
+        return true
+    else if key = "OK"
+        if m.menu = "opts"
+            if m.pick = 0
+                closeMenu()
+                nextStep()
+            else if m.pick = 1
+                openMenu("sure", 1)
+            else
+                closeMenu()
+            end if
+        else
+            if m.pick = 0 then openMenu("opts", 1) else leaveClub()
+        end if
+        return true
+    end if
+    paintMenu()
+    return true
+end function
+
+' "Pair a new code": this TV leaves its club (and the Manager's TV list), then shows a new code
+sub leaveClub()
+    closeMenu()
+    a = CreateObject("roSGNode", "Api")
+    a.op = "leave"
+    a.body = { token: token() }
+    a.observeField("result", "onLeft")
+    m.leaveApi = a
+    a.control = "RUN"
+end sub
+
+sub onLeft()
+    s = m.leaveApi.status
+    if s = 0 or s >= 500
+        showNote("Can’t reach Flagcast. Check the Roku’s internet and try again.")
+        return
+    end if
+    club = ""
+    if m.last <> invalid and m.last.club <> invalid and m.last.club.name <> invalid then club = m.last.club.name
+    m.reg.Delete("token")
+    m.reg.Flush()
+    m.pairing = invalid
+    m.last = invalid
+    stopVideo()
+    m.top.findNode("again").control = "stop"
+    if club = "" then showNote("✓ This TV is ready for a new club") else showNote("✓ This TV left " + club)
+    nextStep()
+end sub
+
+sub showHint()
+    if m.hinted then return
+    m.hinted = true
+    m.top.findNode("hint").visible = true
+    m.top.findNode("hintTimer").control = "start"
+end sub
+
+sub hideHint()
+    m.top.findNode("hint").visible = false
+end sub
+
+sub showNote(t as String)
+    m.top.findNode("noteText").text = t
+    m.top.findNode("note").visible = true
+    nt = m.top.findNode("noteTimer")
+    nt.control = "stop"
+    nt.control = "start"
+end sub
+
+sub hideNote()
+    m.top.findNode("note").visible = false
+end sub

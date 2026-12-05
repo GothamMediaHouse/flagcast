@@ -18,7 +18,7 @@ import { tvFeed } from './tvfeed.js';
 import { decodeLogo } from './brand.js';
 
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
-const OPS = ['hello', 'wait', 'now', 'add', 'list', 'edit', 'remove'];
+const OPS = ['hello', 'wait', 'now', 'leave', 'add', 'list', 'edit', 'remove'];
 
 export async function tv(request, env) {
   const url = new URL(request.url);

@@ -1,6 +1,6 @@
 title=Flagcast TV
 major_version=1
-minor_version=0
+minor_version=1
 build_version=3
 mm_icon_focus_fhd=pkg:/images/poster_fhd.png
 mm_icon_focus_hd=pkg:/images/poster_hd.png

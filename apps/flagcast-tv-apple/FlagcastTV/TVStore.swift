@@ -37,6 +37,34 @@ final class TVStore {
         }
     }
 
+    /// a short line over everything for a few seconds ("This TV left 1867 Golf Club")
+    var note: String?
+    /// "Press OK for TV options" for the first seconds a club's screen shows
+    var hint = false
+    private var hinted = false
+
+    // ---- TV options: Reload screen, Pair a new code ----
+    func reload() { now = nil; offline = false; screen = .starting; start() }
+    /// "Pair a new code": the TV leaves its club (and the Manager's TV list), then shows a new code
+    func leave() async {
+        guard let t = token else { return }
+        let club = now?.club.name ?? ""
+        do { let _: Left = try await Server.post("leave", ["token": t]) }
+        catch let e as ServerError where e.status != 0 && e.status < 500 { /* not connected any more: nothing to undo */ }
+        catch { flash("Can’t reach Flagcast. Check the Apple TV’s internet and try again."); return }
+        token = nil; now = nil; hello = nil; problem = nil; screen = .pairing
+        flash(club.isEmpty ? "This TV is ready for a new club" : "This TV left \(club)")
+        start()
+    }
+    private func flash(_ s: String) {
+        note = s
+        Task { try? await Task.sleep(for: .seconds(6)); if note == s { note = nil } }
+    }
+    private func showHint() {
+        guard !hinted else { return }; hinted = true; hint = true
+        Task { try? await Task.sleep(for: .seconds(10)); hint = false }
+    }
+
     func watchDemo() { demo = true; problem = nil; screen = .starting; start() }
     func stopDemo() { guard demo else { return }; demo = false; now = nil; offline = false; screen = .pairing; start() }
 
@@ -82,6 +110,7 @@ final class TVStore {
             let n: Now = try await Server.post("now", ["token": t, "today": Self.today, "feed": 2])
             now = n; offline = false; problem = nil
             screen = n.event != nil && n.feed != nil ? .live : .idle
+            showHint()
             await sleep(n.event != nil ? 10 : max(30, n.check ?? 60))  // fresh scores every 10 seconds on the day
         } catch let e as ServerError where e.status == 401 {
             token = nil; now = nil; screen = .pairing   // removed in the Manager: show a new code

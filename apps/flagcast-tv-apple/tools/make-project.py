@@ -9,7 +9,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 def i(name): return hashlib.md5(('flagcast-tv-apple:' + name).encode()).hexdigest()[:24].upper()
 
 TEAM = 'C8KXPB4QNA'
-T, PROD, BID, VERSION, BUILD = 'FlagcastTV', 'Flagcast TV', 'app.flagcast.tv', '1.0.0', '1'
+T, PROD, BID, VERSION, BUILD = 'FlagcastTV', 'Flagcast TV', 'app.flagcast.tv', '1.0.4', '1'
 
 def settings():
     return f'''				ASSETCATALOG_COMPILER_APPICON_NAME = "App Icon & Top Shelf Image";

@@ -15,15 +15,19 @@ struct FlagcastTVApp: App {
 }
 
 struct Root: View {
-    let store: TVStore
+    @Bindable var store: TVStore
+    @State private var options = false
+    @State private var sure = false
+    /// a club's own screen (not the code screen, not the demo): the clickpad or Play/Pause opens TV options
+    private var clubScreen: Bool { !store.demo && (store.screen == .idle || store.screen == .live) }
     var body: some View {
         ZStack {
             Theme.bg.ignoresSafeArea()
             switch store.screen {
             case .starting: ProgressView().tint(Theme.dim)
             case .pairing: PairView(hello: store.hello, problem: store.problem) { store.watchDemo() }
-            case .idle: if let n = store.now { IdleView(now: n) }
-            case .live: if let n = store.now, let f = n.feed { BoardView(feed: f, eventName: n.event?.name ?? "") }
+            case .idle: if let n = store.now { optionsButton { IdleView(now: n) } }
+            case .live: if let n = store.now, let f = n.feed { optionsButton { BoardView(feed: f, eventName: n.event?.name ?? "") } }
             }
             if store.offline {
                 VStack { Spacer(); HStack { Text("Reconnecting…").font(.system(size: 22, design: .monospaced)).foregroundStyle(Theme.red)
@@ -41,11 +45,48 @@ struct Root: View {
                 .buttonStyle(.plain).padding(.leading, 46).padding(.bottom, 104)  // just above the board's bottom bar
             }
         }
+        .overlay(alignment: .topLeading) {
+            if store.hint && clubScreen {
+                (Text("Press ") + Text(Image(systemName: "playpause.fill")).foregroundStyle(Theme.flag) + Text(" or the clickpad for TV options"))
+                    .font(Theme.mono(22)).foregroundStyle(Theme.txt)
+                    .padding(.horizontal, 22).padding(.vertical, 10).background(.black.opacity(0.72), in: .capsule)
+                    .padding(.leading, 40).padding(.top, 30).transition(.opacity)
+            }
+        }
+        .overlay(alignment: .top) {
+            if let n = store.note {
+                Label(n, systemImage: "checkmark").font(.system(size: 24)).foregroundStyle(Color(hex: "dff3e6"))
+                    .padding(.horizontal, 24).padding(.vertical, 10).background(Color(hex: "173d2b"), in: .capsule)
+                    .padding(.top, 34).transition(.opacity)
+            }
+        }
+        .onPlayPauseCommand { if clubScreen { options = true } }
+        .confirmationDialog(store.now.map { "\($0.tv.name) · \($0.club.name)" } ?? "This TV", isPresented: $options, titleVisibility: .visible) {
+            Button("Pair a new code") { sure = true }
+            Button("Reload screen") { store.reload() }
+            Button("Close", role: .cancel) {}
+        } message: { Text("To leave the app, press the TV button.") }
+        .alert("Pair a new code?", isPresented: $sure) {
+            Button("Pair a new code", role: .destructive) { Task { await store.leave() } }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This TV leaves \(store.now?.club.name.isEmpty == false ? store.now!.club.name : "its club") and comes off its TV list in the Manager. It will show a new code you can add to any club.")
+        }
+        .animation(.easeInOut(duration: 0.3), value: store.note)
+        .animation(.easeInOut(duration: 0.3), value: store.hint)
         // Menu on the remote leaves the demo for the code screen (and nothing else: a club screen keeps playing)
         .onExitCommand(perform: store.demo ? { store.stopDemo() } : nil)
         .animation(.easeInOut(duration: 0.5), value: store.screen)
     }
 }
+
+extension Root {
+    /// the whole club screen as one button: the clickpad opens TV options. No focus look, so the screen stays as it is.
+    func optionsButton<C: View>(@ViewBuilder _ content: () -> C) -> some View {
+        Button { options = true } label: { content() }.buttonStyle(Bare())
+    }
+}
+private struct Bare: ButtonStyle { func makeBody(configuration: Configuration) -> some View { configuration.label } }
 
 enum Theme {
     static let bg = Color(hex: "0a120e"), panel = Color(hex: "0d1a14"), row = Color(hex: "10201a"), rule = Color(hex: "1d3328")

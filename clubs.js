@@ -1025,6 +1025,15 @@ export class FlagcastClubs extends DurableObject {
       }
       return json({ tvs: tvs.map((x) => this.tvRow(x)), added });
     }
+    if (op === 'leave') { // "Pair a new code" on the TV itself: it leaves its club (off the Manager's list) and shows a new code
+      const t = b.token && this.one('SELECT * FROM tvs WHERE token = ?', clip(b.token, 60));
+      if (!t || !same(b.token, t.token)) return json({ ok: true, gone: true }); // already not connected: nothing to undo
+      this.sql.exec('DELETE FROM tvs WHERE id = ?', t.id);
+      const ids = [...new Set([...(await this.tvEvents(t.club, now)).map((e) => e.id), t.joined].filter(Boolean))];
+      await Promise.all(ids.map((id) => this.golf(id, 'tvleave', { tv: t.id }).catch(() => {})));
+      this.note('TV', t.club, `A TV left the club from the TV itself: ${t.name}`);
+      return json({ ok: true, club: this.one('SELECT name FROM clubs WHERE id = ?', t.club)?.name || '' });
+    }
     if (op === 'now') { // a connected TV: what it shows now
       const t = b.token && this.one('SELECT * FROM tvs WHERE token = ?', clip(b.token, 60));
       if (!t || !same(b.token, t.token)) return json({ error: 'This TV isn’t connected to a club.', unpaired: true }, 401);

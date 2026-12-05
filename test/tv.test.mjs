@@ -97,3 +97,17 @@ await desk(later, 'save', { setup: gl });
 sl = await (await fetch(`${BASE}/golf/api/${later.id}/state`)).json();
 assert.ok(!sl.displays.some((x) => x.id === add.tv.id));
 ok('an older setup saved after removing it doesn’t bring it back');
+
+// "Pair a new code" on the TV itself: a second TV leaves its club, off the Manager's list and its screens
+const hi2 = await post('/golf/api/tv/hello', { kind: 'roku' });
+const add2 = await post('/golf/api/tv/add', { id: ev.id, key: ev.key, code: hi2.code, name: 'Pro shop' });
+const got2 = await post('/golf/api/tv/wait', { code: hi2.code, pair: hi2.pair });
+await post('/golf/api/tv/now', { token: got2.token, today });
+assert.equal((await call('/golf/api/tv/leave', { token: 'nope' })).j.gone, true);
+const left = await post('/golf/api/tv/leave', { token: got2.token });
+assert.equal(left.ok, true); assert.match(left.club, /^TV test club/);
+assert.equal((await call('/golf/api/tv/now', { token: got2.token, today })).status, 401);
+assert.ok(!(await post('/golf/api/tv/list', { id: ev.id, key: ev.key })).tvs.some((x) => x.id === add2.tv.id));
+s = await (await fetch(`${BASE}/golf/api/${ev.id}/state`)).json();
+assert.ok(!s.displays.some((x) => x.id === add2.tv.id));
+ok('Pair a new code on the TV: it leaves the club, the Manager list and the tournament');
