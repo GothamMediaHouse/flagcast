@@ -1,0 +1,35 @@
+/* The Flagcast player app, drawn for the website (Flagcast green, light paper, as in player 1.9.11+). */
+:root{--g:#123628;--g2:#1c4a37;--paper:#f2f4ef;--paper2:#e6eae1;--card:#fff;--ink:#14201a;--mut:#56625a;--line:#d3dacf;--flag:#e8c547;--onflag:#1a1a10;--red:#c8312b;--ok:#2f8a57;--ong:#eef3ec;--ongm:#a9bdb0;--scrim:8,24,17}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{overflow:hidden;width:393px;height:852px;background:transparent}
+body{font-family:Inter,-apple-system,sans-serif}
+.phone{width:393px;height:852px;background:var(--paper);overflow:hidden;position:relative;color:var(--ink)}
+.d{font-family:'Barlow Condensed',Oswald,sans-serif;font-weight:700;text-transform:uppercase;letter-spacing:.2px;line-height:1}
+.lbl{font:500 11px 'IBM Plex Mono',ui-monospace,monospace;letter-spacing:1.3px;text-transform:uppercase;color:var(--mut)}
+.status{height:54px;display:flex;justify-content:space-between;align-items:center;padding:8px 32px 0;font:600 17px Inter;color:#fff}
+.green{background:var(--g);color:var(--ong)}
+.top{display:flex;align-items:center;justify-content:space-between;height:40px;padding:0 16px}
+.back{width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,.12);display:grid;place-items:center}
+.back svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+.brand{display:flex;align-items:center;gap:7px;font:700 19px 'Barlow Condensed',Oswald;letter-spacing:1.4px}
+.crest{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:6px;background:#f3ecd6;color:var(--g);font:700 12px 'Barlow Condensed',Oswald;letter-spacing:0}
+.saved{width:40px;display:flex;justify-content:flex-end}
+.saved i{width:24px;height:24px;border-radius:50%;background:rgba(255,255,255,.16);display:grid;place-items:center;color:var(--ong);font-style:normal;font-size:12px;font-weight:800;transition:transform .3s ease,background .3s}
+.saved i.go{transform:scale(1.3);background:var(--ok)}
+.live{font:600 11px 'IBM Plex Mono',monospace;letter-spacing:1px;text-transform:uppercase;padding:3px 8px;border-radius:3px;background:var(--flag);color:var(--onflag)}
+.sw{display:flex;gap:4px;background:rgba(255,255,255,.1);border-radius:12px;padding:4px}
+.sw div{flex:1;text-align:center;font:600 15px Inter;height:36px;line-height:36px;border-radius:9px;color:var(--ongm);white-space:nowrap}
+.sw .on{background:var(--ong);color:var(--g)}
+.chips{display:flex;gap:6px}
+.chip{font:600 13px Inter;padding:7px 13px;border-radius:999px;background:var(--card);border:1px solid var(--line);color:var(--ink);white-space:nowrap}
+.chip.on{background:var(--g);border-color:var(--g);color:#fff}
+/* the tab bar: a floating glass capsule, as iOS draws it */
+.tabs{position:absolute;left:14px;right:14px;bottom:20px;height:62px;border-radius:31px;background:rgba(255,255,255,.86);backdrop-filter:blur(14px);box-shadow:0 6px 22px rgba(20,32,26,.16),0 0 0 .5px rgba(20,32,26,.12);display:flex;align-items:center;justify-content:space-around;padding:0 5px;z-index:9}
+.tabs div{font:500 10.5px Inter;color:#3c4741;text-align:center;width:68px;padding:6px 0;border-radius:26px}
+.tabs svg{display:block;width:23px;height:23px;margin:0 auto 2px;fill:currentColor;stroke:none}
+.tabs .on{background:rgba(18,54,40,.09);color:var(--g);font-weight:600}
+.press{animation:press .35s ease}
+@keyframes press{40%{transform:scale(.86);filter:brightness(1.15)}}
+.blink{animation:blink 1.4s infinite}
+@keyframes blink{50%{opacity:.25}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
