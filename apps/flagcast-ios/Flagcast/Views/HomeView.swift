@@ -68,6 +68,8 @@ struct HomeView: View {
         // first page: the photo runs up behind the logo and gear (no band); during a round the bar goes green when the page scrolls
         .toolbarBackground(Color.fcGreen, for: .navigationBar)
         .toolbarBackground(live == nil ? Visibility.hidden : .automatic, for: .navigationBar)
+        // first page: no bar at all; the logo and gear sit in the photo (iOS 26 would squeeze the logo into a 44pt circle)
+        .toolbar(live == nil ? .hidden : .visible, for: .navigationBar)
         .toolbarColorScheme(.dark, for: .navigationBar)
         .onAppear { recents = Recents.all(); pros = ProSignIns.all() }
         .sheet(isPresented: $scanning) {
@@ -92,10 +94,9 @@ struct HomeView: View {
         } message: { Text("It comes off this phone. Your scores stay with the tournament, and your cart card brings it back.") }
         .sheet(isPresented: $settings, onDismiss: { recents = Recents.all() }) { PlayerSettingsView() }
         .toolbar {
-            // the club's logo during a round, else Flagcast's
+            // during a round: the club's logo (or Flagcast's); the first page draws its own in the photo
             PillItem(placement: .topBarLeading) {
-                if let r = current, let st = Cache.load(r.id) { chip(BrandMark(brand: st.brand, height: 18)) }
-                else { chip(Image("Logo").resizable().scaledToFit().frame(width: 86, height: 32)).accessibilityLabel("Flagcast") }
+                if let r = current { BrandMark(brand: Cache.load(r.id)?.brand ?? Brand(), height: 18) }
             }
             PillItem(placement: .topBarTrailing) {
                 Button { settings = true } label: { chip(Image(systemName: "gearshape.fill").font(.system(size: 17, weight: .semibold)).frame(width: 22, height: 22)) }.tint(.white).accessibilityLabel("Settings")
@@ -131,17 +132,43 @@ struct HomeView: View {
 
     /// a dark glass pill behind the logo and gear so they read over the photo (sized to the logo, not iOS 26's round bubble)
     private func chip(_ content: some View) -> some View {
-        content.fixedSize().padding(.horizontal, 12).frame(minWidth: 44, minHeight: 44)
+        content.padding(.horizontal, 12).frame(minWidth: 44, minHeight: 44)
             .background(.ultraThinMaterial, in: Capsule())
             .background(Color.fcScrim.opacity(0.35), in: Capsule())
             .overlay(Capsule().stroke(Color.white.opacity(0.16)))
             .environment(\.colorScheme, .dark)
     }
 
+    /// the status bar's height, since the first page runs under it
+    private static var topInset: CGFloat {
+        let w = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows).first { $0.isKeyWindow }
+        return w?.safeAreaInsets.top ?? 54
+    }
+
     /// First open (or no round today): a real course photo, the promise, and one big yellow button.
     private var welcomeHero: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Spacer(minLength: 0)
+            // the Flagcast wordmark centred under the clock, masthead style, and the gear on the right (this page has no bar)
+            ZStack {
+                Image("Logo").resizable().scaledToFit().frame(width: 129, height: 48)
+                    .shadow(color: .black.opacity(0.55), radius: 6, y: 2)
+                    .accessibilityLabel("Flagcast").accessibilityAddTraits(.isHeader)
+                HStack {
+                    Spacer()
+                    Button { settings = true } label: {
+                        Image(systemName: "gearshape.fill").font(.system(size: 18, weight: .semibold)).foregroundStyle(.white)
+                            .frame(width: 44, height: 44)
+                            .background(.ultraThinMaterial, in: Circle())
+                            .background(Color.fcScrim.opacity(0.35), in: Circle())
+                            .overlay(Circle().stroke(Color.white.opacity(0.16)))
+                            .environment(\.colorScheme, .dark)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Settings")
+                }
+            }
+            .padding(.top, Self.topInset + 4)
+            Spacer(minLength: 24)
             Text(Date.now.formatted(.dateTime.weekday(.wide).day().month(.wide)))
                 .font(.caption.weight(.semibold)).tracking(1.4).textCase(.uppercase).foregroundStyle(Color.fcFlag)
                 .shadow(color: .black.opacity(0.6), radius: 4)
