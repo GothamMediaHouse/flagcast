@@ -1,0 +1,69 @@
+// The switcher (public/golf/switcher): Flagcast staff and camera crew cut cameras and turn graphics on for the TVs that
+// follow it and the stream at home. Only through the club directory (signed in, Can go live or staff); a desk link can't.
+//   node test/switcher.test.mjs [http://127.0.0.1:8787]   (npm test runs it against a local server)
+import assert from 'node:assert/strict';
+
+const BASE = process.argv[2] || 'http://127.0.0.1:8787';
+const post = async (path, body) => { const r = await fetch(BASE + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); return { status: r.status, j: await r.json().catch(() => ({})) }; };
+const club = (op, b) => post(`/golf/api/club/${op}`, b);
+const admin = async (op, b = {}) => { const r = await club('admin', { pass: 'local', op, ...b }); assert.equal(r.status, 200, JSON.stringify(r.j)); return r.j; };
+const signIn = async (email) => { const s = await club('start', { email }); const v = await club('verify', { email, code: s.j.devCode }); assert.ok(v.j.token, JSON.stringify(v.j)); return v.j.token; };
+const state = async (id) => (await fetch(`${BASE}/golf/api/${id}/state`)).json();
+let n = 0; const ok = (name) => console.log(`ok ${++n} - ${name}`);
+
+const t = Date.now(), crew = `crew-${t}@example.com`;
+const A = (await admin('create', { name: `Switch Club ${t}`, email: `sa-${t}@example.com`, credits: -1 })).made.club;
+const B = (await admin('create', { name: `Other Switch ${t}`, email: `sb-${t}@example.com`, credits: -1 })).made.club;
+const ev = (await admin('event', { club: A, name: 'Member-Guest' })).made, other = (await admin('event', { club: B, name: 'Club Champs' })).made;
+// two club TVs on the tournament
+const setup = (await post(`/golf/api/${ev.id}/desk`, { key: ev.key, op: 'get' })).j;
+assert.equal((await post(`/golf/api/${ev.id}/desk`, { key: ev.key, op: 'save', setup: { ...setup, displays: [{ id: 'bar', name: 'Clubhouse bar', playlist: [] }, { id: 'patio', name: 'Patio', playlist: [] }] } })).status, 200);
+const tok = await signIn(crew);
+
+assert.equal((await club('switchers', { token: tok })).status, 403);
+assert.equal((await club('switch', { token: tok, id: ev.id, op: 'program', src: { k: 'cam', hole: 3 } })).status, 403);
+assert.equal((await club('switchers', {})).status, 401);
+ok('someone signed in who isn’t staff or camera crew can’t switch');
+
+await admin('golive-set', { email: crew, where: 'club', club: A, name: 'Sam' });
+let r = await club('switchers', { token: tok });
+assert.equal(r.status, 200); assert.deepEqual(r.j.events.map((e) => e.id), [ev.id]); assert.equal(r.j.events[0].key, undefined, 'no desk key'); assert.equal(r.j.staff, false);
+ok('camera crew see their club’s tournaments, without the desk key');
+
+r = await club('switch', { token: tok, id: ev.id, op: 'program', pv: { k: 'cam', hole: 7 } });
+assert.equal(r.status, 200, JSON.stringify(r.j)); assert.deepEqual(r.j.program.pv, { k: 'cam', hole: 7 }); assert.equal(r.j.program.src, null);
+r = await club('switch', { token: tok, id: ev.id, op: 'program', src: { k: 'cam', hole: 3 }, pv: { k: 'lb' }, mix: 0 });
+assert.deepEqual(r.j.program.src, { k: 'cam', hole: 3 }); assert.deepEqual(r.j.program.pv, { k: 'lb' }); assert.equal(r.j.program.mix, 0); assert.equal(r.j.program.by, 'Sam');
+assert.ok(r.j.program.cut > 0);
+let s = await state(ev.id); assert.deepEqual(s.live.program.src, { k: 'cam', hole: 3 }); assert.deepEqual(s.live.program.gfx.bug, true);
+assert.equal((await club('switch', { token: tok, id: ev.id, op: 'program', src: { k: 'cam', hole: 40 } })).status, 400);
+assert.equal((await club('switch', { token: tok, id: ev.id, op: 'program', src: { k: 'fund' } })).status, 400);
+ok('preview, then a cut to hole 3 on air (by Sam); a hole that isn’t there or a page it can’t air is refused');
+
+r = await club('switch', { token: tok, id: ev.id, op: 'program', follow: ['bar', 'nope', 'bar'], home: true, mix: 250,
+  gfx: { clock: false, tick: true, ctp: 3, l3: { name: 'Jamie Fox', sub: 'Group 4 · −3', res: '2', rl: 'Birdie', team: 'x', junk: 1 } } });
+const p = r.j.program;
+assert.deepEqual(p.follow, ['bar']); assert.equal(p.home, true); assert.equal(p.mix, 500, 'only cut, ½ s or 1 s');
+assert.equal(p.gfx.clock, false); assert.equal(p.gfx.tick, true); assert.equal(p.gfx.ctp, 3); assert.equal(p.gfx.bug, true);
+assert.equal(p.gfx.l3.name, 'Jamie Fox'); assert.equal(p.gfx.l3.rl, 'Birdie'); assert.equal(p.gfx.l3.junk, undefined);
+r = await club('switch', { token: tok, id: ev.id, op: 'program', gfx: { l3: null } }); assert.equal(r.j.program.gfx.l3, null); assert.equal(r.j.program.gfx.tick, true);
+ok('the TVs that follow (only real ones), the stream at home, and graphics on and off');
+
+r = await club('switch', { token: tok, id: ev.id, op: 'take', kind: 'msg', text: 'Lunch on the patio' });
+assert.equal(r.status, 200, JSON.stringify(r.j)); s = await state(ev.id); assert.equal(s.live.take.kind, 'msg'); assert.ok(s.live.program, 'the program stays');
+assert.equal((await club('switch', { token: tok, id: ev.id, op: 'lock' })).status, 400, 'nothing else from the desk');
+assert.equal((await club('switch', { token: tok, id: other.id, op: 'program', src: { k: 'lb' } })).status, 403, 'not another club’s');
+ok('a take-over goes through; other desk changes and other clubs’ tournaments don’t');
+
+assert.notEqual((await post(`/golf/api/${ev.id}/switch`, { key: ev.key, op: 'program', src: { k: 'lb' } })).status, 200, 'not routed from the web');
+r = await post(`/golf/api/${ev.id}/desk`, { key: ev.key, op: 'program', src: { k: 'lb' } });
+s = await state(ev.id); assert.deepEqual(s.live.program.src, { k: 'cam', hole: 3 }, 'a desk link can’t run the switcher');
+ok('a desk link can’t reach the switcher');
+
+r = await club('switch', { token: tok, id: ev.id, op: 'program', off: true }); assert.equal(r.j.program, null);
+s = await state(ev.id); assert.equal(s.live.program, null);
+ok('Back to the playlists ends the program');
+
+await admin('golive-remove', { email: crew });
+assert.equal((await club('switch', { token: tok, id: ev.id, op: 'program', src: { k: 'lb' } })).status, 403);
+ok('taking Can go live away stops the switcher at once');

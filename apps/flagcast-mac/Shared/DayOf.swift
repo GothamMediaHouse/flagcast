@@ -1,4 +1,5 @@
 import SwiftUI
+import WebKit
 
 /// "Day of": the three things that go wrong on event day, each with a one-tap fix. TVs on, par 3 cameras sending,
 /// and carts keeping their scores up to date (a nudge for the ones that have gone quiet). Shared by the Mac and
@@ -203,3 +204,48 @@ struct PlayerCameraSwitches: View {
         Task { if await doc.day("camshow", ["clips": on], done: on ? "Golfers can save their shot." : "Save your shot is off.") == nil { clipsNow = nil } }
     }
 }
+
+
+/// The switcher (flagcast.app/golf/switcher, public/golf/switcher) inside the Manager: Admin's Switcher on the Mac and
+/// iPad, and the camera crew's Go live page. The same web page everywhere, signed in with the Manager's own sign-in
+/// (passed in the address's #signin=, which never goes to a server; the page keeps it like the website does).
+struct SwitcherWeb: View {
+    let token: String
+    var event: String? = nil
+    var body: some View {
+        if token.isEmpty {
+            ContentUnavailableView("Sign in with your staff email", systemImage: "rectangle.on.rectangle",
+                description: Text("The switcher needs your Flagcast staff email. The Admin passcode alone can’t open it."))
+        } else {
+            SwitcherWebView(url: url).background(Color(red: 0.04, green: 0.07, blue: 0.055)).ignoresSafeArea(edges: .bottom)
+        }
+    }
+    private var url: URL {
+        var s = "\(Server.base.absoluteString.trimmingCharacters(in: CharacterSet(charactersIn: "/")))/golf/switcher/"
+        if let event { s += "?e=\(event)" }
+        return URL(string: s + "#signin=\(token)")!
+    }
+}
+
+/// cameras play by themselves, inline (no full-screen player on the iPad)
+private func switcherConfig() -> WKWebViewConfiguration {
+    let c = WKWebViewConfiguration()
+    c.mediaTypesRequiringUserActionForPlayback = []
+    #if os(iOS)
+    c.allowsInlineMediaPlayback = true
+    #endif
+    return c
+}
+#if os(macOS)
+private struct SwitcherWebView: NSViewRepresentable {
+    let url: URL
+    func makeNSView(context: Context) -> WKWebView { let w = WKWebView(frame: .zero, configuration: switcherConfig()); w.setValue(false, forKey: "drawsBackground"); w.load(URLRequest(url: url)); return w }
+    func updateNSView(_ w: WKWebView, context: Context) {}
+}
+#else
+private struct SwitcherWebView: UIViewRepresentable {
+    let url: URL
+    func makeUIView(context: Context) -> WKWebView { let w = WKWebView(frame: .zero, configuration: switcherConfig()); w.isOpaque = false; w.backgroundColor = .clear; w.load(URLRequest(url: url)); return w }
+    func updateUIView(_ w: WKWebView, context: Context) {}
+}
+#endif

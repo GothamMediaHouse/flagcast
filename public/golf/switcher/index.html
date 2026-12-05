@@ -1,0 +1,490 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#07100b">
+<title>Switcher · Flagcast</title>
+<link rel="icon" href="/golf/brand/mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/fonts/fonts.css">
+<style>
+/* The switcher, for Flagcast staff and camera crew (Admin, Engineering, anyone with "Can go live"): pick a camera on
+   Preview, cut it to Program, and turn broadcast graphics on and off. The club TVs that follow it and the stream at home
+   (golf.js programOp) show what's on Program. Made for an iPad on its side or a laptop; the Mac and iPad Managers show
+   this same page in their Switcher tab. */
+:root { color-scheme: dark; --bg: #0a120e; --panel: #111c16; --panel-2: #17241d; --line: #24362c; --txt: #e9eee6; --dim: #93a79a; --mute: #5f7366;
+  --green: #123628; --accent: #3fb47a; --flag: #e8c547; --red: #e5483f; --pv: #33c46e;
+  --f-display: "Barlow Condensed", "Arial Narrow", Arial, sans-serif; --f-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif; --f-mono: "IBM Plex Mono", ui-monospace, Menlo, monospace; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--txt); font: 14px/1.35 var(--f-body); -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; }
+button, select, input { font: inherit; color: inherit; }
+button { cursor: pointer; touch-action: manipulation; }
+.app { display: grid; grid-template-columns: 1fr 344px; grid-template-rows: auto 1fr; min-height: 100vh; }
+@media (max-width: 1000px) { .app { grid-template-columns: 1fr; } aside { border-left: 0 !important; border-top: 1px solid var(--line); } }
+
+header { grid-column: 1 / -1; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 8px 18px; padding-top: max(8px, env(safe-area-inset-top)); background: #07100b; border-bottom: 1px solid var(--line); }
+header .mark { display: flex; align-items: center; gap: 10px; font: 700 18px var(--f-display); letter-spacing: .08em; text-transform: uppercase; }
+header .mark img { width: 28px; height: 28px; }
+header .mark small { font: 600 11px var(--f-mono); letter-spacing: .14em; color: var(--dim); border: 1px solid var(--line); border-radius: 4px; padding: 3px 6px; }
+header .ev { display: flex; align-items: center; gap: 10px; padding-left: 14px; border-left: 1px solid var(--line); min-width: 0; }
+header .ev b { display: block; font: 700 15px var(--f-display); letter-spacing: .04em; text-transform: uppercase; }
+header .ev span { display: block; font-size: 12px; color: var(--dim); }
+header select { background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; }
+header .sp { flex: 1; }
+.outs { display: flex; gap: 6px; font: 600 12px var(--f-body); color: var(--dim); }
+.outs span { border: 1px solid var(--line); border-radius: 999px; padding: 5px 10px; display: flex; gap: 6px; align-items: center; }
+.outs span i { width: 7px; height: 7px; border-radius: 50%; background: var(--mute); }
+.outs span.on i { background: var(--accent); }
+.onair { display: flex; align-items: center; gap: 8px; font: 700 13px var(--f-mono); letter-spacing: .14em; padding: 7px 12px; border-radius: 6px; background: var(--panel-2); color: var(--dim); }
+.onair i { width: 9px; height: 9px; border-radius: 50%; background: var(--mute); }
+.onair.on { background: var(--red); color: #fff; }
+.onair.on i { background: #fff; animation: blink 1.4s infinite; }
+@keyframes blink { 50% { opacity: .25; } }
+.clock { font: 600 20px var(--f-mono); letter-spacing: .04em; }
+.who { font-size: 12px; color: var(--dim); text-align: right; }
+.who b { display: block; color: var(--txt); font-size: 13px; }
+
+main { padding: 12px 14px 14px 18px; display: flex; flex-direction: column; gap: 9px; min-width: 0; }
+.mons { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.mon { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.mon .lbl { display: flex; align-items: center; gap: 8px; font: 700 13px var(--f-mono); letter-spacing: .16em; text-transform: uppercase; }
+.mon .lbl i { width: 10px; height: 10px; border-radius: 2px; }
+.mon.pv .lbl i { background: var(--pv); } .mon.pgm .lbl i { background: var(--red); }
+.mon .lbl em { font: 500 12px var(--f-body); letter-spacing: 0; text-transform: none; color: var(--dim); font-style: normal; margin-left: auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.screen { position: relative; aspect-ratio: 16 / 9; background: #000; border-radius: 8px; overflow: hidden; }
+.screen iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; pointer-events: none; }
+.screen::after { content: ""; position: absolute; inset: 0; border-radius: 8px; pointer-events: none; }
+.mon.pv .screen::after { box-shadow: inset 0 0 0 3px var(--pv); }
+.mon.pgm .screen::after { box-shadow: inset 0 0 0 3px var(--red); }
+.screen .none { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; color: var(--dim); font-size: 13px; padding: 20px; }
+
+.trans { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+.tbtn { border-radius: 8px; font: 800 20px var(--f-display); letter-spacing: .1em; text-transform: uppercase; padding: 10px 24px; background: var(--panel-2); border: 1px solid var(--line); }
+.tbtn.cut { background: var(--red); border-color: var(--red); color: #fff; }
+.tbtn.auto { background: #1d3a2c; border-color: #2c5a43; }
+.tbtn small { display: block; font: 600 10px var(--f-mono); letter-spacing: .12em; opacity: .75; margin-top: 2px; }
+.tbtn:disabled { opacity: .4; cursor: default; }
+.mix { display: flex; gap: 4px; font: 600 12px var(--f-mono); color: var(--dim); }
+.mix button { background: transparent; border: 1px solid var(--line); border-radius: 6px; padding: 6px 9px; white-space: nowrap; }
+.mix button.on { background: #1d3a2c; border-color: var(--accent); color: var(--txt); }
+.trans .sp { flex: 1; }
+.follow { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.follow > b { font: 600 11px var(--f-mono); letter-spacing: .14em; text-transform: uppercase; color: var(--dim); margin-right: 2px; }
+.follow > em { font-style: normal; font-size: 12px; color: var(--mute); }
+.chip { display: flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: 999px; padding: 6px 11px; font-size: 12px; font-weight: 600; background: transparent; color: var(--dim); }
+.chip i { width: 8px; height: 8px; border-radius: 50%; background: var(--mute); }
+.chip small { font-weight: 500; color: var(--mute); }
+.chip.on { color: var(--txt); border-color: #6b2a26; background: #2a1513; }
+.chip.on i { background: var(--red); }
+
+.srchead { display: flex; align-items: baseline; gap: 10px; }
+.srchead h3 { margin: 0; font: 700 13px var(--f-mono); letter-spacing: .16em; text-transform: uppercase; color: var(--dim); }
+.srchead span { font-size: 12px; color: var(--mute); }
+.srcs { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.src { position: relative; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 0; overflow: hidden; text-align: left; }
+.src .pic { position: relative; aspect-ratio: 16 / 9; background: #000; container-type: inline-size; }
+.src .pic video, .src .pic iframe { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border: 0; pointer-events: none; }
+.src .wait { position: absolute; inset: 0; display: grid; place-items: center; font: 700 11px var(--f-mono); letter-spacing: .18em; color: var(--dim); background: repeating-linear-gradient(45deg, #101814 0 10px, #0c130f 10px 20px); }
+.src .pic.playing .wait { display: none; }
+.src .key { position: absolute; left: 6px; top: 6px; z-index: 2; background: rgba(0,0,0,.65); font: 700 12px var(--f-mono); border-radius: 4px; padding: 2px 7px; }
+.src .tag { position: absolute; right: 6px; top: 6px; z-index: 2; font: 700 10px var(--f-mono); letter-spacing: .12em; border-radius: 4px; padding: 3px 6px; display: none; }
+.src.is-pgm .tag.t-pgm { display: block; background: var(--red); color: #fff; }
+.src.is-pv:not(.is-pgm) .tag.t-pv { display: block; background: var(--pv); color: #05220f; }
+.src.is-pgm { border-color: var(--red); box-shadow: inset 0 0 0 2px var(--red); }
+.src.is-pv { border-color: var(--pv); box-shadow: inset 0 0 0 2px var(--pv); }
+.src .meta { padding: 6px 9px 7px; display: flex; flex-direction: column; gap: 2px; }
+.src .meta b { font: 700 15px var(--f-display); letter-spacing: .04em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.src .meta span { font-size: 11.5px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mb { position: absolute; inset: 0; padding: 6cqw 5cqw 3cqw; display: flex; flex-direction: column; gap: 1.2cqw; background: linear-gradient(160deg, #1c4a37, #0b1a13); }
+.mb h4 { margin: 0 0 1cqw 12cqw; font: 800 6cqw/1 var(--f-display); text-transform: uppercase; }
+.mb p { margin: 0; display: flex; gap: 3cqw; font: 700 4.6cqw/1.1 var(--f-display); text-transform: uppercase; border-bottom: 1px solid rgba(255,255,255,.12); padding-bottom: 1cqw; white-space: nowrap; overflow: hidden; }
+.mb p b { color: var(--flag); width: 7cqw; flex: none; }
+.mb p em { margin-left: auto; font-style: normal; font-family: var(--f-mono); font-size: 4.4cqw; }
+.mb.big { display: grid; place-items: center; text-align: center; font: 800 9cqw/1 var(--f-display); text-transform: uppercase; color: var(--flag); }
+
+.next { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
+.nx { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; align-items: center; }
+.nx b { font: 700 15px var(--f-display); letter-spacing: .04em; text-transform: uppercase; }
+.nx span { font-size: 12px; color: var(--dim); grid-column: 1; }
+.nx time { font: 600 12px var(--f-mono); color: var(--flag); }
+.nx button { grid-row: 1 / 4; grid-column: 2; background: #1d3a2c; border: 1px solid #2c5a43; border-radius: 6px; padding: 8px 12px; font: 700 13px var(--f-display); letter-spacing: .08em; text-transform: uppercase; }
+.nx.now { border-color: #6b2a26; } .nx.now time { color: var(--red); }
+.quiet { color: var(--mute); font-size: 13px; padding: 6px 2px; }
+
+aside { background: var(--panel); border-left: 1px solid var(--line); padding: 14px 14px 16px; display: flex; flex-direction: column; gap: 12px; }
+aside h3 { margin: 0; font: 700 13px var(--f-mono); letter-spacing: .16em; text-transform: uppercase; color: var(--dim); display: flex; justify-content: space-between; align-items: center; }
+aside h3 button { font: 600 11px var(--f-mono); letter-spacing: .08em; background: transparent; border: 1px solid var(--line); border-radius: 5px; padding: 4px 8px; color: var(--dim); text-transform: uppercase; }
+.grp { display: flex; flex-direction: column; gap: 6px; }
+.grp > small { font: 600 10.5px var(--f-mono); letter-spacing: .14em; text-transform: uppercase; color: var(--mute); margin-top: 2px; }
+.gb { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 9px 11px; }
+.gb i { flex: none; width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--mute); }
+.gb div { flex: 1; min-width: 0; }
+.gb b { display: block; font: 700 15px var(--f-display); letter-spacing: .04em; text-transform: uppercase; }
+.gb span { display: block; font-size: 11.5px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gb kbd { font: 600 11px var(--f-mono); color: var(--mute); border: 1px solid var(--line); border-radius: 4px; padding: 1px 5px; }
+.gb.on { background: #2a1513; border-color: #8a2f29; }
+.gb.on i { background: var(--red); border-color: var(--red); box-shadow: 0 0 0 3px rgba(229,72,63,.25); }
+.gb:disabled, .sb:disabled { opacity: .4; cursor: default; }
+.row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.row3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
+.sb { background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 8px 6px; font: 700 14px var(--f-display); letter-spacing: .05em; text-transform: uppercase; text-align: center; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sb span { display: block; font: 500 11px var(--f-body); letter-spacing: 0; text-transform: none; color: var(--dim); overflow: hidden; text-overflow: ellipsis; }
+.sb.on { background: #2a1513; border-color: #8a2f29; }
+.ace { background: var(--flag); color: #1a1a10; border: 0; border-radius: 10px; padding: 12px 13px; font: 800 24px var(--f-display); letter-spacing: .1em; text-transform: uppercase; display: flex; align-items: center; justify-content: space-between; gap: 10px; text-align: right; }
+.ace span { font: 600 12px var(--f-body); letter-spacing: 0; text-transform: none; }
+.clear { background: transparent; border: 1px solid #6b2a26; color: #f0a39e; border-radius: 8px; padding: 10px; font: 700 14px var(--f-display); letter-spacing: .1em; text-transform: uppercase; }
+.keys { margin-top: auto; font: 500 11px var(--f-mono); color: var(--mute); line-height: 1.8; }
+.keys kbd { color: var(--dim); border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; margin-right: 3px; }
+
+.gate { max-width: 460px; margin: 18vh auto 0; padding: 0 20px; text-align: center; }
+.gate h1 { font: 800 34px var(--f-display); text-transform: uppercase; letter-spacing: .04em; margin: 14px 0 8px; }
+.gate p { color: var(--dim); }
+.gate a, .gate button.go { display: inline-block; margin-top: 10px; background: var(--accent); color: #05220f; border: 0; border-radius: 8px; padding: 11px 18px; font: 700 16px var(--f-display); letter-spacing: .08em; text-transform: uppercase; text-decoration: none; }
+.gate ul { list-style: none; padding: 0; display: grid; gap: 8px; text-align: left; }
+.gate ul button { width: 100%; text-align: left; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; }
+.gate ul b { display: block; font: 700 17px var(--f-display); text-transform: uppercase; letter-spacing: .04em; }
+.gate ul span { font-size: 12px; color: var(--dim); }
+
+.toast { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); background: #2a1513; border: 1px solid #8a2f29; color: #fff; padding: 10px 16px; border-radius: 8px; z-index: 30; max-width: 90vw; }
+dialog { background: var(--panel); color: var(--txt); border: 1px solid var(--line); border-radius: 12px; padding: 18px; width: min(420px, 92vw); }
+dialog::backdrop { background: rgba(0,0,0,.6); }
+dialog h4 { margin: 0 0 10px; font: 700 20px var(--f-display); text-transform: uppercase; letter-spacing: .04em; }
+dialog input, dialog select { width: 100%; background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 10px; margin: 4px 0 12px; }
+dialog .btns { display: flex; justify-content: flex-end; gap: 8px; }
+dialog .btns button { border-radius: 8px; padding: 9px 16px; border: 1px solid var(--line); background: var(--panel-2); font-weight: 600; }
+dialog .btns button.go { background: var(--red); border-color: var(--red); color: #fff; }
+</style>
+</head>
+<body>
+<div class="gate" id="gate"><img src="/golf/brand/mark.svg" alt="" width="56" height="56"><h1>Switcher</h1><p id="gateText">Loading…</p><div id="gateMore"></div></div>
+
+<div class="app" id="app" hidden>
+  <header>
+    <div class="mark"><img src="/golf/brand/mark.svg" alt="">Flagcast <small>SWITCHER</small></div>
+    <div class="ev"><div><b id="evName"></b><span id="evSub"></span></div><select id="evPick" aria-label="Tournament" hidden></select></div>
+    <div class="sp"></div>
+    <div class="outs"><span id="outTv"><i></i><b>0</b>&nbsp;club TVs following</span><span id="outHome"><i></i>Stream at home</span></div>
+    <div class="onair" id="onair"><i></i><span>OFF AIR</span></div>
+    <div class="clock" id="clock"></div>
+    <div class="who"><b id="whoName"></b><span id="whoRole"></span></div>
+  </header>
+
+  <main>
+    <div class="mons">
+      <div class="mon pv"><div class="lbl"><i></i>Preview <em id="pvName"></em></div><div class="screen" id="pvScreen"></div></div>
+      <div class="mon pgm"><div class="lbl"><i></i>Program <em id="pgmName"></em></div><div class="screen" id="pgmScreen"></div></div>
+    </div>
+
+    <div class="trans">
+      <button class="tbtn cut" id="cut">Cut<small>SPACE</small></button>
+      <button class="tbtn auto" id="auto">Auto<small>ENTER</small></button>
+      <div class="mix" id="mix"><button data-mix="500">Mix ½ s</button><button data-mix="1000">Mix 1 s</button></div>
+      <div class="sp"></div>
+      <div class="follow" id="follow"></div>
+    </div>
+
+    <div class="srchead"><h3>Cameras</h3><span>Tap to preview · double-tap to put it straight on air</span></div>
+    <div class="srcs" id="srcs"></div>
+
+    <div class="srchead"><h3>Coming up on camera</h3><span>From the groups’ scores, GPS and pace of play</span></div>
+    <div class="next" id="next"></div>
+  </main>
+
+  <aside>
+    <h3>Graphics <button id="clearGfx">Clear · Esc</button></h3>
+    <div class="grp"><small>Always on</small>
+      <button class="gb" data-gfx="bug"><i></i><div><b>Hole bug + sponsor</b><span>Hole number, par, yards, the hole’s sponsor</span></div><kbd>H</kbd></button>
+      <button class="gb" data-gfx="clock"><i></i><div><b>Live + clock</b><span>Top right corner</span></div><kbd>C</kbd></button>
+    </div>
+    <div class="grp"><small id="l3Head">Lower third</small>
+      <div class="row2" id="l3"></div>
+    </div>
+    <div class="grp"><small>Leaders and contests</small>
+      <button class="gb" id="ctpBtn" data-gfx="ctp"><i></i><div><b>Closest to the pin</b><span id="ctpSub">The hole’s top three</span></div><kbd>P</kbd></button>
+      <button class="gb" data-gfx="tick"><i></i><div><b>Leaderboard ticker</b><span>Bottom bar, top six</span></div><kbd>L</kbd></button>
+    </div>
+    <div class="grp"><small>Replay</small>
+      <div class="row3" id="rp"></div>
+    </div>
+    <div class="grp"><small>Take over every screen</small>
+      <button class="ace" id="ace">Ace! <span id="aceSub">Hole in one</span></button>
+      <div class="row2"><button class="sb" id="msgBtn"><span>Big text</span>Announcement</button><button class="sb" id="spBtn"><span>Full screen</span>Sponsor moment</button></div>
+    </div>
+    <button class="clear" id="offAir">Back to the TVs’ own playlists</button>
+    <div class="keys"><kbd>1</kbd>–<kbd>9</kbd> preview · <kbd>Space</kbd> cut · <kbd>Enter</kbd> auto · <kbd>R</kbd> replay 10 s · <kbd>H</kbd> <kbd>C</kbd> <kbd>P</kbd> <kbd>L</kbd> graphics · <kbd>Esc</kbd> clear</div>
+  </aside>
+</div>
+
+<dialog id="dlg"><form method="dialog"><h4 id="dlgTitle"></h4><div id="dlgBody"></div><div class="btns"><button value="no">Cancel</button><button value="ok" class="go" id="dlgGo">Put it on</button></div></form></dialog>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/hls.js/1.5.13/hls.min.js"></script>
+<script type="module">
+import { board, camList, contestLeader, fmtPar, paceOf, mark } from '/golf/core.js';
+import { live, eventId } from '/golf/client.js';
+import { api, token, esc } from '/golf/club.js';
+import { attach, detach } from '/golf/replay.js';
+
+const $ = (id) => document.getElementById(id);
+const q = new URLSearchParams(location.search);
+let S = null, events = [], me = null, mixMs = Number(localStorage.getItem('flagcast:switcher-mix')) || 500, stop = null;
+const P = () => S?.live?.program || null;
+const same = (a, b) => !!a && !!b && a.k === b.k && (a.k !== 'cam' || a.hole === b.hole);
+
+// ---- signing in and picking the tournament ----
+function gate(text, more = '') { $('app').hidden = true; $('gate').hidden = false; $('gateText').textContent = text; $('gateMore').innerHTML = more; }
+async function start() {
+  if (!token.get()) return gate('Sign in with your Flagcast staff email first.', `<a href="/golf/">Sign in</a>`);
+  try {
+    const [m, list] = await Promise.all([api('me'), api('switchers')]);
+    me = m; events = list.events || [];
+    $('whoName').textContent = m.email ? m.email.split('@')[0] : ''; $('whoRole').textContent = list.staff ? 'Flagcast staff' : 'Camera crew';
+  } catch (e) { return gate(e.message, e.status === 401 ? `<a href="/golf/">Sign in</a>` : ''); }
+  if (!events.length) return gate('No tournaments to switch right now. One shows here from the day before it starts until the day after it ends.');
+  const want = eventId();
+  if (want && events.some((e) => e.id === want)) return open(want);
+  if (events.length === 1) return open(events[0].id);
+  gate('Which tournament?', `<ul>${events.map((e) => `<li><button data-ev="${esc(e.id)}"><b>${esc(e.name)}</b><span>${esc([e.clubName, e.date].filter(Boolean).join(' · '))}</span></button></li>`).join('')}</ul>`);
+}
+$('gateMore').onclick = (e) => { const b = e.target.closest('[data-ev]'); if (b) open(b.dataset.ev); };
+$('evPick').onchange = () => open($('evPick').value);
+function open(id) {
+  const u = new URL(location.href); u.searchParams.set('e', id); history.replaceState(null, '', u);
+  if (stop) stop();
+  S = null; drawn = {};
+  $('gate').hidden = true; $('app').hidden = false;
+  $('evPick').hidden = events.length < 2;
+  $('evPick').innerHTML = events.map((e) => `<option value="${esc(e.id)}"${e.id === id ? ' selected' : ''}>${esc(e.name)}</option>`).join('');
+  const mon = (mode) => `<iframe src="/golf/board/?e=${encodeURIComponent(id)}&program=${mode}" title="${mode === 'pv' ? 'Preview' : 'Program'}" allow="autoplay"></iframe>`;
+  $('pvScreen').innerHTML = mon('pv'); $('pgmScreen').innerHTML = mon('monitor');
+  stop = live(onState);
+}
+
+// ---- changes go through the club directory, which checks you're staff (clubs.js op 'switch') ----
+let busy = 0;
+async function send(change) {
+  busy++;
+  try { const j = await api('switch', { id: eventId(), ...change }); if (j.program !== undefined && S) { S.live = { ...(S.live || {}), program: j.program }; draw(); } return j; }
+  catch (e) { toast(e.message); throw e; }
+  finally { busy--; }
+}
+const program = (change) => send({ op: 'program', ...change }).catch(() => {});
+function toast(t) { const d = document.createElement('div'); d.className = 'toast'; d.textContent = t; document.body.append(d); setTimeout(() => d.remove(), 4000); }
+
+// ---- the sources: every camera, then the full-screen boards ----
+function sources() {
+  const out = camList(S, { all: true }).map((c) => ({ src: { k: 'cam', hole: c.n }, name: c.title, sub: c.kind === 'pro' ? `iPhone · ${c.by || 'Go live'}` : c.sub || 'Camera', url: c.url, hls: c.hls }));
+  out.push({ src: { k: 'lb' }, name: S.format?.type === 'match' ? 'Matches' : 'Leaderboard', sub: 'Full-screen board', board: 'lb' });
+  if ((S.contests || []).length) out.push({ src: { k: 'contests' }, name: 'Contests', sub: 'Full-screen board', board: 'contests' });
+  if (S.screens?.skins) out.push({ src: { k: 'skins' }, name: 'Skins', sub: 'Full-screen board', board: 'skins' });
+  if ((S.sponsors || []).length) out.push({ src: { k: 'sponsors' }, name: 'Sponsors', sub: 'Full-screen board', board: 'sponsors' });
+  return out.slice(0, 12);
+}
+const srcName = (src) => { if (!src) return ''; const s = sources().find((x) => same(x.src, src)); return s ? s.name : src.k === 'cam' ? `Hole ${src.hole}` : src.k; };
+const leaders = () => board(S, S.scores).filter((l) => l.played);
+function miniBoard() {
+  const stab = S.format?.type === 'stableford', lb = leaders().slice(0, 4);
+  return `<div class="mb"><h4>Leaderboard</h4>${lb.map((l) => `<p><b>${esc(l.pos)}</b>${esc(l.name)}<em>${fmtPar(l.score, stab)}</em></p>`).join('') || '<p>No scores yet</p>'}</div>`;
+}
+// the camera tiles keep playing while everything else redraws: only rebuilt when the list of cameras changes
+let drawn = {};
+function drawSources() {
+  const list = sources(), p = P(), sig = list.map((s) => `${s.src.k}${s.src.hole ?? ''}|${s.url || ''}`).join(',');
+  if (drawn.src !== sig) {
+    $('srcs').querySelectorAll('video').forEach(detach);
+    $('srcs').innerHTML = list.map((s, i) => `<button class="src" data-i="${i}"><div class="pic">${s.board ? (s.board === 'lb' ? miniBoard() : `<div class="mb big">${esc(s.name)}</div>`)
+      : s.hls ? `<video muted playsinline autoplay data-hls="${esc(s.url)}"></video><div class="wait">WAITING FOR PICTURE</div>` : s.url ? `<iframe src="${esc(s.url)}" allow="autoplay"></iframe>` : '<div class="wait">NO CAMERA</div>'}
+      <span class="key">${i + 1}</span><span class="tag t-pgm">ON AIR</span><span class="tag t-pv">PREVIEW</span></div><div class="meta"><b>${esc(s.name)}</b><span>${esc(s.sub)}</span></div></button>`).join('');
+    for (const v of $('srcs').querySelectorAll('video[data-hls]')) { const pic = v.parentElement; v.addEventListener('playing', () => pic.classList.add('playing')); attach(v, v.dataset.hls, { live: true }); v.muted = true; }
+    drawn.src = sig;
+  } else { const mb = $('srcs').querySelector('.mb:not(.big)'); if (mb) mb.outerHTML = miniBoard(); }
+  $('srcs').querySelectorAll('.src').forEach((b) => { const s = list[+b.dataset.i]; b.classList.toggle('is-pgm', same(s.src, p?.src)); b.classList.toggle('is-pv', same(s.src, p?.pv)); });
+}
+function pick(i, air) {
+  const s = sources()[i]; if (!s) return;
+  if (air) return take(s.src, mixMs);
+  if (same(s.src, P()?.src)) return;
+  program({ pv: s.src });
+}
+// cut or mix the preview to air; what was on air goes to preview (so a second press goes back)
+function take(src = P()?.pv, mix = 0) {
+  const p = P(); if (!src) return toast('Pick a camera for Preview first.');
+  const change = { src, mix, pv: p?.src && !same(p.src, src) ? p.src : p?.pv || null };
+  // a camera hole that has a contest: the closest-to-the-pin box follows the camera to its hole
+  if (p?.gfx?.ctp && src.k === 'cam') change.gfx = { ctp: (S.contests || []).some((c) => c.hole === src.hole) ? src.hole : 0, l3: null };
+  else if (p?.gfx?.l3) change.gfx = { l3: null }; // a lower third belongs to the hole it was on
+  program(change);
+}
+$('srcs').addEventListener('click', (e) => { const b = e.target.closest('.src'); if (b) pick(+b.dataset.i, false); });
+$('srcs').addEventListener('dblclick', (e) => { const b = e.target.closest('.src'); if (b) pick(+b.dataset.i, true); });
+$('cut').onclick = () => take(undefined, 0);
+$('auto').onclick = () => take(undefined, mixMs);
+$('mix').onclick = (e) => { const b = e.target.closest('[data-mix]'); if (!b) return; mixMs = +b.dataset.mix; localStorage.setItem('flagcast:switcher-mix', mixMs); drawMix(); };
+const drawMix = () => $('mix').querySelectorAll('[data-mix]').forEach((b) => b.classList.toggle('on', +b.dataset.mix === mixMs));
+
+// ---- which screens follow the switcher ----
+function drawFollow() {
+  const p = P(), f = new Set(p?.follow || []), tvs = S.displays || [];
+  $('follow').innerHTML = `<b>Following program</b>${tvs.map((d) => `<button class="chip${f.has(d.id) ? ' on' : ''}" data-tv="${esc(d.id)}"><i></i>${esc(d.name || d.id)}${S.online && !S.online[d.id] ? ' <small>off</small>' : ''}</button>`).join('') || '<em>No club TVs in this tournament yet</em>'}
+    <button class="chip${p?.home ? ' on' : ''}" data-home><i></i>Stream at home</button>`;
+  $('outTv').classList.toggle('on', f.size > 0); $('outTv').querySelector('b').textContent = f.size;
+  $('outHome').classList.toggle('on', !!p?.home);
+  const air = !!p?.src && (f.size > 0 || p.home);
+  $('onair').classList.toggle('on', air); $('onair').querySelector('span').textContent = air ? 'ON AIR' : 'OFF AIR';
+}
+$('follow').onclick = (e) => {
+  const t = e.target.closest('[data-tv]'), h = e.target.closest('[data-home]'), p = P();
+  if (!p?.src && (t || h)) return toast('Put a camera on Program first, then pick the screens.');
+  if (t) { const f = new Set(p?.follow || []); f.has(t.dataset.tv) ? f.delete(t.dataset.tv) : f.add(t.dataset.tv); program({ follow: [...f] }); }
+  if (h) program({ home: !p?.home });
+};
+
+// ---- who's on the program's hole (or coming to a camera): from the cart's GPS and the hole clock, else its scores ----
+function holeNow(t) {
+  const pc = S.pace ? paceOf(S, t.id) : null;
+  if (pc && pc.hole) return pc.hole;
+  const sc = S.scores?.[t.id] || {}, done = new Set();
+  for (const arr of Object.values(sc)) arr.forEach((v, i) => { if (v) done.add(i + 1); });
+  const order = []; const st = Number(t.start) || 1; for (let i = 0; i < 18; i++) order.push(((st - 1 + i) % 18) + 1);
+  return done.size ? order.find((h) => !done.has(h)) || 0 : 0;
+}
+const teamLine = (t) => leaders().find((l) => l.key === t.id);
+function drawL3() {
+  const p = P(), src = p?.src, l3 = p?.gfx?.l3, stab = S.format?.type === 'stableford';
+  const hole = src?.k === 'cam' ? src.hole : 0;
+  $('l3Head').textContent = hole ? `Lower third · on hole ${hole} now` : 'Lower third';
+  const teams = hole ? S.teams.filter((t) => holeNow(t) === hole).slice(0, 2) : [];
+  const btns = [];
+  for (const t of teams) {
+    const ln = teamLine(t), tname = ln?.name || t.name || 'Group';
+    const sub = `${tname}${ln ? ` · ${fmtPar(ln.score, stab)}${ln.played < 18 ? ` through ${ln.played}` : ''}` : ''}`;
+    for (const pl of t.players.slice(0, 4)) btns.push({ name: pl.name, sub, team: t.id, player: pl.id, label: tname });
+    if (t.players.length > 1) btns.push({ name: tname, sub: `${t.players.map((x) => x.name).join(', ')}${ln ? ` · ${fmtPar(ln.score, stab)}` : ''}`, team: t.id, label: 'Team' });
+  }
+  const last = btns.slice(0, 5);
+  $('l3').innerHTML = last.map((b, i) => `<button class="sb${l3 && l3.name === b.name ? ' on' : ''}" data-l3="${i}"><span>${esc(b.label)}</span>${esc(b.name)}</button>`).join('')
+    + `<button class="sb" data-l3type><span>Anyone</span>Type a name…</button>`
+    + (l3 ? `<button class="sb${l3.res ? ' on' : ''}" data-l3score${scoreFor(l3) || l3.res ? '' : ' disabled'}><span>${l3.res ? 'Showing the score' : 'Add the score'}</span>${esc(l3.res ? `${l3.rl} ${l3.res}` : scoreFor(l3)?.label || 'No score yet')}</button>` : '');
+  $('l3').dataset.btns = JSON.stringify(last);
+}
+// the l3 player's score on the program hole: { res: '2', rl: 'Birdie', label }
+function scoreFor(l3) {
+  const p = P(), hole = p?.src?.k === 'cam' ? p.src.hole : 0, h = S.course.holes[hole - 1]; if (!h || !l3?.team) return null;
+  const sc = S.scores?.[l3.team] || {}, vals = l3.player ? [sc[l3.player]?.[hole - 1]] : Object.values(sc).map((a) => a?.[hole - 1]);
+  const v = Math.min(...vals.filter((x) => x > 0)); if (!Number.isFinite(v)) return null;
+  const rl = v === 1 ? 'Ace' : ({ eagle: 'Eagle', birdie: 'Birdie', bogey: 'Bogey', double: 'Double' }[mark(v, h.par)] || (v === h.par ? 'Par' : ''));
+  return { res: String(v), rl, label: `${rl} ${v}` };
+}
+$('l3').onclick = async (e) => {
+  const p = P(); if (!p?.src) return toast('Put a camera on Program first.');
+  const btns = JSON.parse($('l3').dataset.btns || '[]'), cur = p.gfx?.l3;
+  const b = e.target.closest('[data-l3]'), ty = e.target.closest('[data-l3type]'), sc = e.target.closest('[data-l3score]');
+  if (b) { const x = btns[+b.dataset.l3]; if (cur && cur.name === x.name) return program({ gfx: { l3: null } }); return program({ gfx: { l3: { name: x.name, sub: x.sub, team: x.team, player: x.player } } }); }
+  if (ty) { const r = await ask('Lower third', `<label>Name<input name="a" maxlength="60" required></label><label>Second line<input name="b" maxlength="100" placeholder="Member-Guest champion 2025"></label>`); if (r) program({ gfx: { l3: { name: r.a, sub: r.b } } }); }
+  if (sc && cur) { if (cur.res) return program({ gfx: { l3: { ...cur, res: '', rl: '' } } }); const s = scoreFor(cur); if (s) program({ gfx: { l3: { ...cur, res: s.res, rl: s.rl } } }); }
+};
+
+// ---- graphics on and off ----
+function ctpHole() {
+  const p = P(), h = p?.src?.k === 'cam' ? p.src.hole : 0, cs = (S.contests || []).filter((c) => c.kind !== 'ld');
+  return (cs.find((c) => c.hole === h) || cs[0])?.hole || 0;
+}
+function drawGfx() {
+  const g = P()?.gfx || {};
+  document.querySelectorAll('[data-gfx]').forEach((b) => b.classList.toggle('on', !!g[b.dataset.gfx]));
+  const ch = ctpHole(); $('ctpBtn').disabled = !ch && !g.ctp;
+  const ct = (S.contests || []).find((c) => c.hole === (g.ctp || ch));
+  const lead = ct ? contestLeader(ct, true)[0] : null;
+  $('ctpSub').textContent = ct ? `Hole ${ct.hole}${lead ? ` · ${lead.name} leads` : ' · no one yet'}` : 'No closest to the pin in this tournament';
+}
+function toggleGfx(k) {
+  const p = P(); if (!p?.src) return toast('Put a camera on Program first.');
+  const g = p.gfx || {};
+  program({ gfx: { [k]: k === 'ctp' ? (g.ctp ? 0 : ctpHole()) : !g[k] } });
+}
+document.querySelectorAll('[data-gfx]').forEach((b) => { b.onclick = () => toggleGfx(b.dataset.gfx); });
+$('clearGfx').onclick = () => P() && program({ gfx: { ctp: 0, tick: false, l3: null } });
+
+// ---- replays and take-overs (every screen, for a few seconds) ----
+function drawReplays() {
+  const p = P(), cam = p?.src?.k === 'cam' ? camList(S, { all: true }).find((c) => c.n === p.src.hole) : null, ok = cam?.hls;
+  const saved = (S.replays || []).slice(0, 1)[0];
+  $('rp').innerHTML = `<button class="sb" data-back="10"${ok ? '' : ' disabled'}><span>${cam ? cam.title : 'On air camera'}</span>Last 10 s</button>
+    <button class="sb" data-back="20"${ok ? '' : ' disabled'}><span>${cam ? cam.title : 'On air camera'}</span>Last 20 s</button>
+    <button class="sb" data-saved${(S.replays || []).length ? '' : ' disabled'}><span>Saved (${(S.replays || []).length})</span>${saved ? 'Pick…' : 'None yet'}</button>`;
+  const ace = (S.aces || []).slice(-1)[0];
+  $('aceSub').textContent = ace ? `Hole ${ace.hole} · ${ace.name}` : 'Type who made it';
+}
+$('rp').onclick = async (e) => {
+  const b = e.target.closest('button'); if (!b || b.disabled) return;
+  if (b.dataset.back) { const p = P(); return send({ op: 'replay', hole: p.src.hole, back: +b.dataset.back, label: '', screens: true }).catch(() => {}); }
+  const reps = (S.replays || []).slice(0, 20);
+  const r = await ask('Play a saved replay', `<select name="a">${reps.map((x) => `<option value="${esc(x.id)}">${esc(x.label || 'Replay')} · ${x.hole ? `Hole ${x.hole}` : 'Clubhouse'} · ${new Date(x.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</option>`).join('')}</select>`);
+  if (r) send({ op: 'take', kind: 'replay', replay: r.a }).catch(() => {});
+};
+$('ace').onclick = async () => {
+  const ace = (S.aces || []).slice(-1)[0];
+  if (ace && Date.now() - ace.at < 3 * 3600000) return send({ op: 'take', kind: 'ace' }).catch(() => {});
+  const r = await ask('Hole in one', `<label>Who made it?<input name="a" maxlength="140" required placeholder="Rafael Alvarez on hole 3"></label>`); if (r) send({ op: 'take', kind: 'ace', text: r.a }).catch(() => {});
+};
+$('msgBtn').onclick = async () => { const r = await ask('Announcement', `<label>What it says<input name="a" maxlength="140" required placeholder="Lunch is served on the patio"></label>`); if (r) send({ op: 'take', kind: 'msg', text: r.a }).catch(() => {}); };
+$('spBtn').onclick = async () => {
+  const sps = S.sponsors || []; if (!sps.length) return toast('This tournament has no sponsors yet.');
+  const r = await ask('Sponsor moment', `<select name="a">${sps.map((x) => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</select>`); if (r) send({ op: 'take', kind: 'sponsor', sponsor: r.a }).catch(() => {});
+};
+$('offAir').onclick = () => program({ off: true });
+
+// a small form in a dialog: resolves { a, b } or null
+function ask(title, body) {
+  return new Promise((res) => {
+    const d = $('dlg'); $('dlgTitle').textContent = title; $('dlgBody').innerHTML = body;
+    d.onclose = () => { const f = new FormData(d.querySelector('form')); res(d.returnValue === 'ok' ? { a: String(f.get('a') || '').trim(), b: String(f.get('b') || '').trim() } : null); };
+    d.returnValue = ''; d.showModal(); d.querySelector('input, select')?.focus();
+  });
+}
+
+// ---- coming up: groups on a camera hole now, or one hole away ----
+function drawNext() {
+  const cams = camList(S, { all: true }).filter((c) => c.n > 0), p = P(), out = [];
+  for (const t of S.teams) {
+    const h = holeNow(t); if (!h) continue;
+    const cam = cams.find((c) => c.n === h) || cams.find((c) => c.n === (h % 18) + 1);
+    if (!cam) continue;
+    const now = cam.n === h, ln = teamLine(t);
+    out.push({ now, n: cam.n, title: `${ln?.name || t.name || 'Group'} · ${cam.title}`, sub: `${t.players.map((x) => x.name.split(' ').pop()).join(' / ')}${ln ? ` · ${fmtPar(ln.score, S.format?.type === 'stableford')}` : ''}`, pos: parseInt(String(ln?.pos || '99').replace('T', ''), 10) });
+  }
+  out.sort((a, b) => b.now - a.now || a.pos - b.pos);
+  $('next').innerHTML = out.slice(0, 6).map((x) => `<div class="nx${x.now ? ' now' : ''}"><b>${esc(x.title)}</b><span>${esc(x.sub)}</span><time>${x.now ? (same({ k: 'cam', hole: x.n }, p?.src) ? 'On air now' : 'On the hole now') : 'Next hole'}</time><button data-ready="${x.n}">Ready</button></div>`).join('')
+    || '<div class="quiet">No groups on a camera hole yet. They show here as scores and GPS come in.</div>';
+}
+$('next').onclick = (e) => { const b = e.target.closest('[data-ready]'); if (b) { const src = { k: 'cam', hole: +b.dataset.ready }; if (!same(src, P()?.src)) program({ pv: src }); } };
+
+// ---- drawing ----
+function draw() {
+  if (!S) return;
+  const ev = events.find((e) => e.id === eventId());
+  $('evName').textContent = S.name || ev?.name || ''; $('evSub').textContent = [S.club || ev?.clubName, `${S.teams.length} groups`].filter(Boolean).join(' · ');
+  const p = P();
+  $('pvName').textContent = srcName(p?.pv) || 'Tap a camera'; $('pgmName').textContent = srcName(p?.src) || 'Nothing on air';
+  $('cut').disabled = $('auto').disabled = !p?.pv;
+  drawSources(); drawFollow(); drawL3(); drawGfx(); drawReplays(); drawNext(); drawMix();
+}
+function onState(s) { S = s; draw(); }
+setInterval(() => { $('clock').textContent = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' }); }, 1000);
+setInterval(() => { if (S) drawNext(); }, 30000);
+
+addEventListener('keydown', (e) => {
+  if ($('app').hidden || $('dlg').open || e.target.closest('input, select, textarea') || e.metaKey || e.ctrlKey) return;
+  if (e.key >= '1' && e.key <= '9') pick(+e.key - 1, false);
+  else if (e.key === ' ') { e.preventDefault(); $('cut').click(); }
+  else if (e.key === 'Enter') { e.preventDefault(); $('auto').click(); }
+  else if (e.key === 'Escape') $('clearGfx').click();
+  else if (/^[hcpl]$/i.test(e.key)) toggleGfx({ h: 'bug', c: 'clock', p: 'ctp', l: 'tick' }[e.key.toLowerCase()]);
+  else if (/^r$/i.test(e.key)) $('rp').querySelector('[data-back="10"]')?.click();
+});
+
+start();
+</script>
+</body>
+</html>

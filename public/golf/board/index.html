@@ -217,6 +217,44 @@ footer .powered { font: 600 .8vw var(--f-body); letter-spacing: .1em; color: var
 .take .tsponsor { margin-top: 2vw; font: 600 1.2vw var(--f-body); letter-spacing: .14em; color: var(--dim); text-transform: uppercase; display: grid; justify-items: center; gap: .8vw; }
 .take .tsponsor img { max-height: 6vw; max-width: 24vw; object-fit: contain; background: #fff; padding: .8vw 1.2vw; border-radius: .6vw; }
 .take .tsponsor b { font: 800 2.4vw var(--f-display); color: var(--txt); text-transform: uppercase; letter-spacing: .02em; }
+/* the switcher's program (Flagcast staff): a camera fills the whole screen, no top or bottom bar, and the broadcast
+   graphics sit on top (#gfx). The fade between cameras is the switcher's (--mix; 0 = a straight cut). */
+.slide { transition-duration: var(--mix, .6s); }
+html.pgm .frame { grid-template-rows: 0 1fr 0; }
+html.pgm .frame > header, html.pgm .frame > footer { visibility: hidden; }
+html.pv #take { display: none; }
+html.pgm .camlow, html.pgm .cam .tag, html.pgm .cam .bug, html.pgm .cam::after { display: none; }
+#gfx { position: fixed; inset: 0; z-index: 5; pointer-events: none; container-type: inline-size; }
+#gfx > div { position: absolute; }
+.gx-hole { left: 3cqw; top: 3cqw; display: flex; border-radius: 1cqw; overflow: hidden; box-shadow: 0 .6cqw 2cqw rgba(0,0,0,.35); }
+.gx-hole b { background: #c8302c; color: #fff; font: 800 6cqw/1 var(--f-display); padding: 1cqw 2.2cqw; display: flex; align-items: center; }
+.gx-hole span { background: rgba(11,26,19,.88); color: #fff; padding: 1.2cqw 2cqw; display: flex; flex-direction: column; justify-content: center; gap: .5cqw; }
+.gx-hole em { font: 700 2.6cqw/1 var(--f-display); font-style: normal; letter-spacing: .06em; text-transform: uppercase; }
+.gx-hole small { font: 500 1.7cqw/1 var(--f-body); color: var(--flag); }
+.gx-live { right: 3cqw; top: 3cqw; display: flex; align-items: center; gap: 1cqw; background: rgba(11,26,19,.88); color: #fff; font: 600 1.8cqw/1 var(--f-mono, monospace); letter-spacing: .12em; text-transform: uppercase; padding: 1.2cqw 1.6cqw; border-radius: 1cqw; }
+.gx-live i { width: 1.3cqw; height: 1.3cqw; border-radius: 50%; background: #e5483f; }
+.gx-live span { color: rgba(255,255,255,.7); border-left: 1px solid rgba(255,255,255,.2); padding-left: 1cqw; }
+.gx-ctp { right: 3cqw; top: 12cqw; width: 34cqw; background: rgba(11,26,19,.88); color: #fff; border-radius: 1cqw; padding: 1.4cqw 1.8cqw; display: grid; gap: .9cqw; font: 500 1.9cqw/1.1 var(--f-body); }
+.gx-ctp small { font: 600 1.5cqw/1 var(--f-mono, monospace); letter-spacing: .12em; text-transform: uppercase; color: var(--flag); }
+.gx-ctp span { display: flex; gap: 1.2cqw; align-items: baseline; white-space: nowrap; min-width: 0; }
+.gx-ctp span u { text-decoration: none; overflow: hidden; text-overflow: ellipsis; }
+.gx-ctp b { font-family: var(--f-mono, monospace); color: rgba(255,255,255,.7); }
+.gx-ctp em { margin-left: auto; flex: none; font: 600 1.9cqw/1 var(--f-mono, monospace); font-style: normal; }
+.gx-l3 { left: 3cqw; right: 3cqw; bottom: 3cqw; display: flex; animation: gxUp .6s cubic-bezier(.2,.7,.2,1); }
+#gfx.tick .gx-l3 { bottom: 9cqw; }
+.gx-name { background: rgba(11,26,19,.92); color: #fff; border-left: 1.2cqw solid var(--flag); padding: 1.4cqw 2.2cqw; border-radius: 1cqw; flex: 1; min-width: 0; }
+.gx-l3 .gx-res ~ .gx-name, .gx-l3:has(.gx-res) .gx-name { border-radius: 1cqw 0 0 1cqw; }
+.gx-name b { display: block; font: 800 4cqw/1 var(--f-display); text-transform: uppercase; letter-spacing: .02em; }
+.gx-name span { display: block; font: 500 1.9cqw/1.2 var(--f-body); color: rgba(255,255,255,.7); margin-top: .6cqw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gx-res { order: 2; background: var(--flag); color: #1a1a10; padding: 1.4cqw 2.2cqw; border-radius: 0 1cqw 1cqw 0; display: flex; flex-direction: column; justify-content: center; }
+.gx-res b { font: 800 4cqw/1 var(--f-display); }
+.gx-res span { font: 600 1.5cqw/1.1 var(--f-mono, monospace); letter-spacing: .06em; text-transform: uppercase; margin-top: .5cqw; }
+.gx-tick { left: 0; right: 0; bottom: 0; height: 6cqw; display: flex; align-items: center; background: rgba(7,16,11,.92); color: #fff; font: 700 2.4cqw var(--f-display); letter-spacing: .04em; text-transform: uppercase; white-space: nowrap; overflow: hidden; animation: gxUp .5s ease; }
+.gx-tick b { background: var(--flag); color: #1a1a10; height: 100%; display: flex; align-items: center; padding: 0 2cqw; letter-spacing: .1em; flex: none; }
+.gx-tick span { padding: 0 2cqw; }
+.gx-tick span em { font-style: normal; color: var(--flag); margin-right: .8cqw; }
+@keyframes gxUp { from { transform: translateY(140%); } }
+@media (prefers-reduced-motion: reduce) { .gx-l3, .gx-tick { animation: none; } }
 </style>
 </head>
 <body>
@@ -225,6 +263,7 @@ footer .powered { font: 600 .8vw var(--f-body); letter-spacing: .1em; color: var
   <div class="stage" id="stage"><div class="empty">Loading the tournament…</div></div>
   <footer><div class="pres" id="tsp" hidden></div><span class="tag" id="tickTag"></span><div class="run"><span id="ticker"></span></div><span class="next" id="next"></span><div class="dots" id="dots"></div><span class="powered" data-powered hidden>POWERED BY FLAGCAST</span></footer>
 </div>
+<div id="gfx" hidden></div>
 <div class="take" id="take" hidden></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/hls.js/1.5.13/hls.min.js"></script>
 <script src="/golf/qrcode.js"></script>
@@ -241,6 +280,9 @@ const only = (q.get('show') || '').split(',').filter(Boolean);
 const lockHole = Number(q.get('hole')) || 0;
 // ?screen=<id>: this is one of the club's screens set up in the Manager; it plays that screen's playlist
 const screenId = (q.get('screen') || '').toLowerCase();
+// ?program=1: the stream at home (shows the switcher's program while the switcher sends it home, else the usual loop);
+// ?program=monitor and ?program=pv: the switcher's own Program and Preview monitors
+const pgmMode = q.get('program') || '';
 let S = null, curEl = null, slides = [], idx = -1, timer = null, lastPos = {}, moved = new Set(), seenAces = null, seenFlash = null, seenTake = null, recent = [], forced = '';
 const $ = (id) => document.getElementById(id);
 
@@ -295,16 +337,56 @@ function pageSlides(it) {
 
 // what the Manager or a pro sent to this screen, unless it was sent for a while (Send now for 5 or 15 minutes) and that's over
 function activeForce() {
+  const P = program();
+  if (P) { const src = pgmMode === 'pv' ? P.pv : P.src; if (src) return { k: src.k, hole: src.hole || 0, at: pgmMode === 'pv' ? 0 : P.cut }; }
   const f = screenId && S.live?.force?.[screenId];
   return f && !(f.until && Date.now() >= f.until) ? f : null;
 }
+// the switcher's program, when this screen shows it: a club TV the switcher picked, the stream at home while it's sent
+// home, or the switcher's own monitors
+function program() {
+  const P = S?.live?.program; if (!P) return null;
+  if (pgmMode === 'monitor' || pgmMode === 'pv') return P;
+  if (pgmMode === '1' && P.home) return P;
+  return screenId && (P.follow || []).includes(screenId) ? P : null;
+}
+// the broadcast graphics over the program's camera (the switcher turns each on and off)
+function drawGfx() {
+  const all = program(), P = pgmMode === 'pv' ? null : all, src = P?.src, el = $('gfx');
+  const onCam = !!(src && src.k === 'cam');
+  document.documentElement.classList.toggle('pgm', pgmMode === 'pv' ? all?.pv?.k === 'cam' : onCam);
+  document.documentElement.classList.toggle('pv', pgmMode === 'pv');
+  document.documentElement.style.setProperty('--mix', P ? `${(P.mix ?? 500) / 1000}s` : '');
+  if (!onCam) { el.hidden = true; el.innerHTML = ''; return; }
+  const g = P.gfx || {}, n = src.hole, h = S.course.holes[n - 1], out = [];
+  if (g.bug && h) {
+    const sp = spot('cam', n)[0] || spot('hole', n)[0]; if (sp) seen(sp.id);
+    out.push(`<div class="gx-hole"><b>${n}</b><span><em>Par ${h.par}${h.yds ? ` · ${h.yds} yds` : ''}</em>${sp ? `<small>Presented by ${esc(sp.name)}</small>` : ''}</span></div>`);
+  } else if (g.bug && n === 0) out.push(`<div class="gx-hole"><span><em>Clubhouse</em></span></div>`);
+  if (g.clock) out.push(`<div class="gx-live"><i></i>Live <span data-gxclock>${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</span></div>`);
+  const ct = g.ctp ? (S.contests || []).find((c) => c.hole === g.ctp) : null;
+  if (ct) {
+    const lead = contestLeader(ct, true).slice(0, 3);
+    out.push(`<div class="gx-ctp"><small>${esc(ct.kind === 'ld' ? 'Long drive' : 'Closest to the pin')} · Hole ${ct.hole}</small>${lead.length ? lead.map((e, i) => `<span><b>${i + 1}</b><u>${esc(e.name)}</u><em>${fmtDist(ct, e.dist)}</em></span>`).join('') : '<span>No one yet</span>'}</div>`);
+  }
+  if (g.l3) out.push(`<div class="gx-l3">${g.l3.res ? `<div class="gx-res"><b>${esc(g.l3.res)}</b>${g.l3.rl ? `<span>${esc(g.l3.rl)}</span>` : ''}</div>` : ''}<div class="gx-name"><b>${esc(g.l3.name)}</b>${g.l3.sub ? `<span>${esc(g.l3.sub)}</span>` : ''}</div></div>`);
+  if (g.tick) {
+    const lb = board(S, S.scores).filter((l) => l.played).slice(0, 6), stab = S.format.type === 'stableford';
+    if (lb.length) out.push(`<div class="gx-tick"><b>Leaders</b>${lb.map((l) => `<span><em>${esc(l.pos)}</em>${esc(l.name)} ${fmtPar(l.score, stab)}</span>`).join('')}</div>`);
+  }
+  el.classList.toggle('tick', out.some((x) => x.startsWith('<div class="gx-tick')));
+  const html = out.join('');
+  if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; } // keep the lower third from sliding in again
+  el.hidden = false;
+}
+setInterval(() => { for (const c of document.querySelectorAll('[data-gxclock]')) c.textContent = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); }, 10000);
 // a timed send ends on its own: back to the playlist without waiting for the next change
 setInterval(() => { if (S && forced && !activeForce()) { idx = -1; advance(); } }, 5000);
 
 function build() {
   // a pro or the Manager switched this screen to one page
   const f = activeForce();
-  forced = f ? `${f.k}|${f.at}` : '';
+  forced = f ? `${f.k}|${f.hole || 0}|${f.at}` : '';
   if (f) { const one = pageSlides({ ...f, secs: 3600 }); if (one.length) return one; }
   const d = display();
   if (d && d.playlist.length) { const out = d.playlist.flatMap(pageSlides); if (out.length) return withPhone(out); }
@@ -667,13 +749,14 @@ function onState(s) {
   // a take-over sent from the Golf pro app or the Manager
   const tk = s.live?.take;
   if (seenTake === null) seenTake = tk?.at || 0;
-  if (tk && tk.at > seenTake) { seenTake = tk.at; showTake(tk); }
+  if (tk && tk.at > seenTake) { seenTake = tk.at; if (pgmMode !== 'pv') showTake(tk); }
   if (!tk && !$('take').hidden && $('take').dataset.from === 'live') endTake();
   // title sponsor in the header
   const ts = spot('title')[0], tspEl = $('tsp');
   tspEl.hidden = !ts; tspEl.innerHTML = ts ? `Presented by <span class="tile">${ts.logo ? `<img src="${esc(ts.logo)}" alt="${esc(ts.name)}">` : esc(ts.name)}</span>` : '';
   if (ts) seen(ts.id);
   const wasForced = forced;
+  drawGfx();
   if (first) advance(); else { slides = build(); if (forced !== wasForced) { idx = -1; advance(); } else refresh(); }
 }
 
@@ -723,6 +806,7 @@ setInterval(() => {
 setInterval(() => {
   const list = Object.entries(spSecs).filter(([, n]) => n > 0).map(([s, n]) => ({ s, k: 'secs', n }));
   if (!list.length) return;
+  if (pgmMode === 'monitor' || pgmMode === 'pv') { for (const k of Object.keys(spSecs)) delete spSecs[k]; return; } // the switcher's own monitors aren't screens
   for (const k of Object.keys(spSecs)) delete spSecs[k];
   post('hit', { list }).catch(() => {});
 }, 60000);

@@ -171,13 +171,13 @@ struct StaffPerson: Identifiable, Hashable {
 }
 
 enum AdminSection: String, CaseIterable, Identifiable {
-    case overview, today, signups, clubs, tournaments, cameras, screens, staff, activity
+    case overview, today, signups, clubs, tournaments, cameras, switcher, screens, staff, activity
     var id: String { rawValue }
     var title: String {
-        switch self { case .overview: "Overview"; case .today: "Event day"; case .signups: "Sign-ups"; case .clubs: "Clubs"; case .tournaments: "Tournaments"; case .cameras: "Cameras"; case .screens: "Screens & phones"; case .staff: "Staff"; case .activity: "Activity" }
+        switch self { case .overview: "Overview"; case .today: "Event day"; case .signups: "Sign-ups"; case .clubs: "Clubs"; case .tournaments: "Tournaments"; case .cameras: "Cameras"; case .switcher: "Switcher"; case .screens: "Screens & phones"; case .staff: "Staff"; case .activity: "Activity" }
     }
     var icon: String {
-        switch self { case .overview: "square.grid.2x2"; case .today: "sun.max"; case .signups: "person.badge.plus"; case .clubs: "building.2"; case .tournaments: "flag.2.crossed"; case .cameras: "video"; case .screens: "tv.and.mediabox"; case .staff: "checkmark.shield"; case .activity: "list.bullet.rectangle" }
+        switch self { case .overview: "square.grid.2x2"; case .today: "sun.max"; case .signups: "person.badge.plus"; case .clubs: "building.2"; case .tournaments: "flag.2.crossed"; case .cameras: "video"; case .switcher: "rectangle.on.rectangle"; case .screens: "tv.and.mediabox"; case .staff: "checkmark.shield"; case .activity: "list.bullet.rectangle" }
     }
 }
 

@@ -291,6 +291,7 @@ struct AdminPage: View {
             case .clubs: ClubsView()
             case .tournaments: TournamentsView()
             case .cameras: CamerasView()
+            case .switcher: SwitcherWeb(token: admin.token())
             case .screens: ScreenControlView()
             case .staff: AdminStaffView()
             case .activity: ActivityView()

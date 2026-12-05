@@ -119,7 +119,7 @@ export async function golf(request, env) {
   if (url.pathname === '/golf/api/round') return cors(request, await newRound(request, env));
   // Admin adding a club with its course: look the course up (scorecard, tees, hole map) here, then the directory keeps it
   if (url.pathname === '/golf/api/club/admin' && request.method === 'POST') return cors(request, await adminWithCourse(request, env));
-  if ((m = url.pathname.match(/^\/golf\/api\/club\/(start|verify|login|apple|google|config|setpass|me|request|invite|uninvite|hide|signout|admin|brand|cameras|camera)$/))) return cors(request, await clubs(request, env, m[1]));
+  if ((m = url.pathname.match(/^\/golf\/api\/club\/(start|verify|login|apple|google|config|setpass|me|request|invite|uninvite|hide|signout|admin|brand|cameras|camera|switchers|switch)$/))) return cors(request, await clubs(request, env, m[1]));
   // a club's logo, for the Manager apps and Admin (its tournaments serve their own at /golf/api/<id>/logo)
   if ((m = url.pathname.match(/^\/golf\/api\/club\/logo\/([a-z0-9]{4,10})$/)) && request.method === 'GET') {
     const r = await env.CLUBS.get(env.CLUBS.idFromName('directory')).fetch(new Request(`https://clubs/logo-get`, { method: 'POST', body: JSON.stringify({ club: m[1] }) }));
@@ -193,6 +193,16 @@ const isTryTeam = (ev, team) => !!ev.demo && tryTeam(ev)?.id === team.id;
 export const SPOTS = ['title', 'leaderboard', 'hole', 'cam', 'contest', 'turn', 'ace', 'slide'];
 // what a screen's playlist can hold
 // (cam = one hole's camera, full frame)
+// what the switcher can put on air: a camera (hole 0 = the clubhouse) or a full-screen board
+const PROGRAM_KINDS = ['cam', 'lb', 'contests', 'skins', 'sponsors'];
+function programSrc(x, ev) {
+  if (!x || !PROGRAM_KINDS.includes(x.k)) return null;
+  if (x.k !== 'cam') return { k: x.k };
+  const n = Number(x.hole);
+  return Number.isInteger(n) && n >= 0 && n <= 18 && (n === 0 || ev.course.holes[n - 1]) ? { k: 'cam', hole: n } : null;
+}
+// what the switcher may do besides the program: take over every screen (ace, announcement, sponsor), replays
+const SWITCH_OPS = new Set(['take', 'replay']);
 export const PAGE_KINDS = ['lb', 'matches', 'indiv', 'p3', 'cam', 'contests', 'skins', 'fund', 'sponsors', 'sponsor', 'schedule'];
 // changes made on the day (desk or a pro's PIN); marshals post contest results and save replays
 const INVITE_MAX = 4, INVITE_TOTAL = 1500; // emails per player (the first and 3 resends), and per tournament
@@ -714,6 +724,16 @@ export class GolfEvent extends DurableObject {
       await this.broadcast();
       return json({ ok: true, brand: brandFor(ev) });
     }
+    // the switcher (public/golf/switcher): Flagcast staff and camera crew cut between cameras and put graphics on the
+    // screens that follow it. Only from the club directory's 'switch' op, which checks who they are; never routed from the
+    // web, so a desk link or a pro's PIN can't run it. { op: 'program', ... } (programOp), or a take-over / replay (dayOp)
+    if (op === 'switch') {
+      if (!b.key || !same(b.key, ev.key)) return json({ error: 'Not found' }, 404);
+      const as = clip(b.as, 40) || 'Flagcast';
+      if (!b.op || b.op === 'program') return this.programOp(b, as);
+      if (!SWITCH_OPS.has(b.op)) return json({ error: 'Unknown change' }, 400);
+      return this.dayOp(b, as);
+    }
     // the club's TVs (tv.js through the club directory). Never routed from the web.
     // tvinfo: what a TV needs to pick today's tournament. tvjoin { tv: { id, name, where } }: the TV becomes one of this
     // tournament's screens (so the Manager's screen controls and playlists work for it). tvleave { tv: id }: it's gone
@@ -1160,6 +1180,36 @@ export class GolfEvent extends DurableObject {
     if (who.role !== 'pro') { delete b.screens; delete b.remove; } // marshals save replays; the pro puts them on the screens or removes them
     delete b.pin; // that was their PIN, not a pin position (a pro's pin sheet change sends it as spot)
     return this.dayOp(b, who.name);
+  }
+
+  // the switcher's program (ev.live.program, in the public state): what's on air on the screens that follow it.
+  // { src: { k: 'cam', hole } | { k: 'lb' | 'contests' | 'skins' | 'sponsors' }, cut (when src last changed), pv (the
+  // switcher's preview, so two people at the switcher see the same), gfx: { bug, clock, tick, ctp: hole, l3: { name, sub,
+  // res, rl } | null }, follow: [screen ids], home (the stream at home follows it), mix (ms of the fade; 0 = cut), at, by }.
+  // Every field is optional; { off: true } ends it (the screens go back to their playlists).
+  async programOp(b, by) {
+    const ev = this.ev, now = Date.now();
+    ev.live = ev.live || { force: {}, take: null };
+    if (b.off) ev.live.program = null;
+    else {
+      const p = ev.live.program || { src: null, cut: 0, pv: null, gfx: { bug: true, clock: true, tick: false, ctp: 0, l3: null }, follow: [], home: false, mix: 500 };
+      if (b.src !== undefined) { const src = programSrc(b.src, ev); if (!src) return json({ error: 'Pick a camera' }, 400); p.src = src; p.cut = now; }
+      if (b.pv !== undefined) p.pv = programSrc(b.pv, ev);
+      if (b.gfx && typeof b.gfx === 'object') {
+        const g = b.gfx;
+        for (const k of ['bug', 'clock', 'tick']) if (g[k] !== undefined) p.gfx[k] = !!g[k];
+        if (g.ctp !== undefined) p.gfx.ctp = num(g.ctp, 0, 18, 0);
+        if (g.l3 !== undefined) p.gfx.l3 = g.l3 && String(g.l3.name || '').trim() ? { name: clip(g.l3.name, 60), sub: clip(g.l3.sub, 100), res: clip(g.l3.res, 6), rl: clip(g.l3.rl, 20), team: clip(g.l3.team, 12), player: clip(g.l3.player, 12), at: now } : null;
+      }
+      if (Array.isArray(b.follow)) { const ids = new Set((ev.displays || []).map((d) => d.id)); p.follow = [...new Set(b.follow.map(String))].filter((x) => ids.has(x)); }
+      if (b.home !== undefined) p.home = !!b.home;
+      if (b.mix !== undefined) p.mix = [0, 500, 1000].includes(Number(b.mix)) ? Number(b.mix) : 500;
+      p.at = now; p.by = by;
+      ev.live.program = p;
+    }
+    await this.ctx.storage.put('event', ev);
+    await this.broadcast();
+    return json({ ok: true, program: ev.live.program });
   }
 
   // changes made on the day, by the desk (Manager) or a pro's phone

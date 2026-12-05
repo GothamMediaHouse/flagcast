@@ -353,10 +353,12 @@ private extension DateFormatter { static let ymd: DateFormatter = { let f = Date
 /// Go live camera (the same one pros use). The server checks every start (clubs.js op 'camera').
 struct CameraHomeView: View {
     @Environment(AppModel.self) private var model
+    @Environment(AdminModel.self) private var admin
     @State private var events: [CameraEvent] = []
     @State private var loaded = false
     @State private var err: String?
     @State private var live: CameraEvent?
+    @State private var switching: CameraEvent?
     var body: some View {
         CardPage(kicker: model.me?.email, title: "Go live", sub: "Send this iPhone’s camera to a hole. Club TVs and golfers’ phones show it.", height: 260) {
             if let err { Text(err).font(.footnote).foregroundStyle(FC.red) }
@@ -379,6 +381,9 @@ struct CameraHomeView: View {
                     }
                     Button { live = e } label: { Label("Go live", systemImage: "video.fill").frame(maxWidth: .infinity) }
                         .buttonStyle(GreenButton(full: true))
+                    // the switcher: cut between the cameras and put graphics on the TVs (camera crew and Flagcast staff)
+                    Button { switching = e } label: { Label("Open the switcher", systemImage: "rectangle.on.rectangle").frame(maxWidth: .infinity) }
+                        .buttonStyle(.bordered).controlSize(.large)
                 }
                 .card(padding: 18)
             }
@@ -386,6 +391,13 @@ struct CameraHomeView: View {
         }
         .task { await load() }
         .refreshable { await load() }
+        .fullScreenCover(item: $switching) { e in
+            NavigationStack {
+                SwitcherWeb(token: admin.token(), event: e.id)
+                    .navigationTitle("Switcher").navigationBarTitleDisplayMode(.inline)
+                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { switching = nil } } }
+            }
+        }
         .fullScreenCover(item: $live, onDismiss: { Task { await load() } }) { e in
             GoLiveView(model: GoLiveModel(holes: e.holes.map { GoLiveHole(n: $0.n, par: $0.par, yds: $0.yds) }) { [model] body in
                 var b = body; b.removeValue(forKey: "op"); b["id"] = e.id

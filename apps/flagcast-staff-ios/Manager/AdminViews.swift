@@ -43,6 +43,7 @@ struct AdminHome: View {
                     chip("Tournaments", "flag.2.crossed") { AdminTournaments() }
                     chip("Screens", "tv.and.mediabox") { AdminScreens() }
                     chip("Cameras", "video") { AdminCameras() }
+                    chip("Switcher", "rectangle.on.rectangle") { SwitcherWeb(token: admin.token()).navigationTitle("Switcher").navigationBarTitleDisplayMode(.inline) }
                     chip("Staff", "checkmark.shield") { AdminStaff() }
                     chip("Activity", "list.bullet.rectangle") { AdminActivity() }
                     chip("More", "ellipsis.circle") { MoreView() }

@@ -512,6 +512,21 @@ export class FlagcastClubs extends DurableObject {
       if (r.ok && !b.stop) this.note(u.email, e.club, `Went live: ${Number(b.hole) ? `hole ${Number(b.hole)}` : 'clubhouse'} · ${e.name}`);
       return json(j, r.status);
     }
+    // the switcher (golf.js op 'switch'): Flagcast staff and camera crew (anyone who can go live, same scope) cut between
+    // cameras and put graphics on the TVs that follow it. 'switchers' lists the tournaments they can switch now
+    if (op === 'switchers' || op === 'switch') {
+      const u = this.who(b.token), scope = this.liveScope(u.email);
+      if (!scope) this.fail('The switcher is for Flagcast staff and camera crew. Ask Flagcast.', 403);
+      if (op === 'switchers') return json({ events: (await this.liveEvents(scope, now)).map(({ key, ...e }) => e), staff: this.staffEmail(u.email) });
+      const tid = clip(b.id, 8).toLowerCase();
+      const e = /^[a-z0-9]{8}$/.test(tid) ? (await this.liveEvents(scope, now, tid))[0] : null;
+      if (!e) this.fail('You can’t switch that tournament any more. It’s over, or Flagcast changed what you can do.', 403);
+      const { token, id, key, ...change } = b;
+      const as = clip(this.liveRow(u.email)?.name, 40) || u.email.split('@')[0];
+      const r = await this.env.GOLF.get(this.env.GOLF.idFromName(e.id)).fetch(new Request('https://golf/switch', { method: 'POST',
+        body: JSON.stringify({ ...change, key: e.key, as }) }));
+      return json(await r.json().catch(() => ({})), r.status);
+    }
     // the club's logo and colour, from its own Manager app (any of its members)
     if (op === 'brand') {
       const u = this.who(b.token); if (!u.club) this.fail('Set up your club first.', 403);

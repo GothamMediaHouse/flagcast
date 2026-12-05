@@ -104,6 +104,10 @@ main { max-width: 720px; margin: 0 auto; padding: 14px max(16px, env(safe-area-i
 .mrow .res.mA { background: #c94a43; color: #fff; } .mrow .res.mB { background: #3b72d1; color: #fff; } .mrow .res.mL { background: var(--flag); color: var(--on-flag); }
 .mrow.done .res { box-shadow: inset 0 0 0 3px var(--txt, #fff); }
 .powered { font-size: 11px; letter-spacing: .08em; color: var(--muted); text-align: center; padding: 18px 0 6px; }
+.bcast { display: flex; align-items: center; gap: 12px; background: var(--green); color: var(--on-green); text-decoration: none; border-radius: 10px; padding: 12px 14px; margin-bottom: 14px; }
+.bcast i { width: 12px; height: 12px; border-radius: 50%; background: var(--red); flex: none; box-shadow: 0 0 0 4px rgba(200,49,43,.3); }
+.bcast b { display: block; font: 700 1.15rem var(--f-display); letter-spacing: .04em; text-transform: uppercase; }
+.bcast small { display: block; color: var(--on-green-muted); font-size: .85rem; }
 </style>
 </head>
 <body>
@@ -115,7 +119,7 @@ main { max-width: 720px; margin: 0 auto; padding: 14px max(16px, env(safe-area-i
 <script src="https://cdnjs.cloudflare.com/ajax/libs/hls.js/1.5.13/hls.min.js"></script>
 <script type="module">
 import { leaderboard, board, indivBoard, showsTotal, multiRound, roundCount, roundNow, roundOf, roundDay, fmtPar, holeStats, contestLeader, fmtDist, skins, mark, FORMATS, formatName, teamBall, matches, cup, fmtPts, individuals, hasIndividuals, camList, CAM_KINDS } from '/golf/core.js';
-import { live, esc } from '/golf/client.js';
+import { live, esc, eventId } from '/golf/client.js';
 import { appBar, remember } from '/golf/appbar.js';
 import { attach, detach, playReplay, rewind, goLive, replayTime } from '/golf/replay.js';
 import { phoneBanner } from '/golf/phonecast.js';
@@ -224,7 +228,12 @@ function p3View() {
   const latest = reps.length && !camKind ? `<div class="camsec">Latest replays</div><div class="latest">${reps.map((r) => `<button data-rep="${esc(r.id)}"><b><i>REPLAY</i>${esc(r.label || 'Replay')}</b><small>${r.hole ? `Hole ${r.hole}` : 'Clubhouse'} · ${replayTime(r)}</small></button>`).join('')}</div>` : '';
   const secs = kinds.filter((k) => !camKind || k === camKind).map((k) => `<div class="camsec">${esc(CAM_KINDS[k])}</div>` + cams.filter((c) => c.kind === k).map((c) => p3Card(holes[c.n - 1], c)).join('')).join('');
   const rest = bare.length && (!camKind || camKind === 'par3') ? `${cams.length ? `<div class="camsec">${kinds.includes('par3') ? 'More par 3s' : 'Par 3s'}</div>` : ''}${bare.map((h) => p3Card(h, null)).join('')}` : '';
-  return chips + latest + secs + rest;
+  return broadcastLink() + chips + latest + secs + rest;
+}
+// the switcher is sending its show home: the whole broadcast (cameras and graphics), full screen
+function broadcastLink() {
+  if (!S.live?.program?.home) return '';
+  return `<a class="bcast" href="/golf/board/?e=${encodeURIComponent(eventId())}&program=1"><i></i><span><b>Watch the broadcast</b><small>The live show, with the cameras and graphics</small></span></a>`;
 }
 
 // replays of this hole, newest first
