@@ -91,12 +91,12 @@ struct HomeView: View {
         .sheet(isPresented: $settings, onDismiss: { recents = Recents.all() }) { PlayerSettingsView() }
         .toolbar {
             // the club's logo during a round, else Flagcast's
-            ToolbarItem(placement: .topBarLeading) {
-                if let r = current, let st = Cache.load(r.id) { BrandMark(brand: st.brand, height: 18) }
-                else { chip(Image("Logo").resizable().scaledToFit().frame(height: 22).padding(.horizontal, 4)).accessibilityLabel("Flagcast") }
+            PillItem(placement: .topBarLeading) {
+                if let r = current, let st = Cache.load(r.id) { chip(BrandMark(brand: st.brand, height: 18)) }
+                else { chip(Image("Logo").resizable().scaledToFit().frame(height: 24).padding(.horizontal, 2)).accessibilityLabel("Flagcast") }
             }
-            ToolbarItem(placement: .topBarTrailing) {
-                Button { settings = true } label: { chip(Image(systemName: "gearshape.fill").frame(width: 22, height: 22)) }.tint(.white).accessibilityLabel("Settings")
+            PillItem(placement: .topBarTrailing) {
+                Button { settings = true } label: { chip(Image(systemName: "gearshape.fill").font(.system(size: 17, weight: .semibold)).frame(width: 22, height: 22)) }.tint(.white).accessibilityLabel("Settings")
             }
             // the PIN pad has no return key: put the form's button above the keyboard
             ToolbarItemGroup(placement: .keyboard) {
@@ -127,14 +127,13 @@ struct HomeView: View {
         }
     }
 
-    /// a dark glass pill behind the logo and gear so they read over the photo. iOS 26 draws its own glass round toolbar items.
-    @ViewBuilder private func chip(_ content: some View) -> some View {
-        if #available(iOS 26.0, *) { content }
-        else {
-            content.padding(.horizontal, 10).frame(minWidth: 38, minHeight: 38)
-                .background(Color.fcScrim.opacity(0.42), in: Capsule())
-                .overlay(Capsule().stroke(Color.white.opacity(0.16)))
-        }
+    /// a dark glass pill behind the logo and gear so they read over the photo (sized to the logo, not iOS 26's round bubble)
+    private func chip(_ content: some View) -> some View {
+        content.padding(.horizontal, 12).frame(minWidth: 40, minHeight: 40)
+            .background(.ultraThinMaterial, in: Capsule())
+            .background(Color.fcScrim.opacity(0.35), in: Capsule())
+            .overlay(Capsule().stroke(Color.white.opacity(0.16)))
+            .environment(\.colorScheme, .dark)
     }
 
     /// First open (or no round today): a real course photo, the promise, and one big yellow button.
@@ -578,5 +577,19 @@ private struct ResumePhoto<Content: View>: View {
 struct DotLabel: LabelStyle {
     func makeBody(configuration: Configuration) -> some View {
         HStack(spacing: 5) { configuration.icon.font(.system(size: 6)); configuration.title }
+    }
+}
+
+/// A toolbar item that draws its own pill: on iOS 26 the system's round glass bubble is turned off, so the
+/// Flagcast logo isn't squeezed into a circle.
+struct PillItem<Content: View>: ToolbarContent {
+    let placement: ToolbarItemPlacement
+    @ViewBuilder let content: () -> Content
+    var body: some ToolbarContent {
+        if #available(iOS 26.0, *) {
+            ToolbarItem(placement: placement) { content() }.sharedBackgroundVisibility(.hidden)
+        } else {
+            ToolbarItem(placement: placement) { content() }
+        }
     }
 }
