@@ -25,6 +25,8 @@ struct HomeView: View {
     @AppStorage("demoId") private var demoId = ""
     @State private var editing = false
     @State private var confirmAll = false
+    /// the round the golfer tapped Leave on, waiting for the OK
+    @State private var leaving: Recent?
     @FocusState private var focus: Field?
     enum Field { case event, cart, proEvent, pin }
 
@@ -77,6 +79,10 @@ struct HomeView: View {
             }
         }
         .sheet(isPresented: $serverSheet) { ServerSheet() }
+        .confirmationDialog("Leave \(leaving?.name ?? "this tournament")?", isPresented: Binding(get: { leaving != nil }, set: { if !$0 { leaving = nil } }),
+                            titleVisibility: .visible) {
+            Button("Leave", role: .destructive) { if let r = leaving { forget(r.id) }; leaving = nil }
+        } message: { Text("It comes off this phone. Your scores stay with the tournament, and your cart card brings it back.") }
         .sheet(isPresented: $settings, onDismiss: { recents = Recents.all() }) { PlayerSettingsView() }
         .toolbar {
             // the club's logo during a round, else Flagcast's
@@ -153,8 +159,21 @@ struct HomeView: View {
         let stab = s?.format.isStableford ?? false
         return VStack(alignment: .leading, spacing: 0) {
             Spacer(minLength: 0)
-            Label("Live now · your round", systemImage: "circle.fill").labelStyle(DotLabel())
-                .font(.system(size: 11, weight: .bold)).tracking(1.3).textCase(.uppercase).foregroundStyle(Color.fcFlag)
+            HStack {
+                Label("Live now · your round", systemImage: "circle.fill").labelStyle(DotLabel())
+                    .font(.system(size: 11, weight: .bold)).tracking(1.3).textCase(.uppercase).foregroundStyle(Color.fcFlag)
+                Spacer()
+                // done with it, or not playing: take it off this phone (scores stay with the tournament)
+                Button { leaving = r } label: {
+                    Label("Leave", systemImage: "xmark").font(.footnote.weight(.semibold))
+                        .padding(.horizontal, 12).frame(height: 30)
+                        .background(Color.black.opacity(0.35), in: Capsule())
+                        .foregroundStyle(.white)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Leave \(r.name)")
+                .accessibilityHint("Takes it off this phone. Scores stay with the tournament.")
+            }
             Text(r.name).font(FCType.display(40)).textCase(.uppercase).foregroundStyle(.white).lineLimit(2).minimumScaleFactor(0.6).padding(.top, 4)
             HStack(spacing: 8) {
                 glassStat("On", hole.map { "Hole \($0)" } ?? "Hole 1")
