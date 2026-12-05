@@ -202,7 +202,7 @@ export async function mountSidebar(el, opts = {}) {
             ${open ? SECTIONS.map(([k, t]) => `<a class="sec" href="${deskURL(e.id, e.key, k)}" data-sec="${k}" aria-current="${section === k ? 'page' : 'false'}">${icon(k)}<span>${t}</span></a>`).join('') : ''}`;
         }).join('')}
       </nav>
-      <a class="new" href="/golf/#new" aria-disabled="${canMake ? 'false' : 'true'}" data-new="1">${icon('plus', 13)} New tournament</a>
+      ${me ? `<a class="new" href="/golf/#new" aria-disabled="${canMake ? 'false' : 'true'}" data-new="1">${icon('plus', 13)} New tournament</a>` : ''}
       <hr>
       <a class="me" href="/golf/">${me?.club?.logo ? `<span class="av"><img src="${esc(me.club.logo)}" alt=""></span>` : `<span class="av">${esc(initials(me?.club?.name || me?.email))}</span>`}
         <div><b>${esc(me?.club?.name || me?.email || 'Sign in')}</b><small>${esc(clubLine())}</small></div></a>`;
