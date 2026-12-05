@@ -567,3 +567,46 @@ footer .wrap{grid-template-columns:1.4fr 1fr 1fr 1fr 1fr}
   @keyframes burst{0%{opacity:0}6%{opacity:1}30%{opacity:0}100%{opacity:0}}
 }
 @media (max-width:560px){.tk-tag{padding:10px 12px}.tk-run span{padding:0 18px}.onair span{display:none}}
+
+/* Broadcast graphics on the home camera cards */
+.gfx{container-type:inline-size;overflow:hidden}
+.gfx .cam video{object-fit:cover}
+.gfx > div,.gfx > svg{position:absolute}
+.gfx .tracer{inset:0;width:100%;height:100%;pointer-events:none}
+.gfx .tracer path{fill:none;stroke:#e8c547;stroke-width:5;stroke-linecap:round;filter:drop-shadow(0 0 6px rgba(232,197,71,.9));stroke-dasharray:100;stroke-dashoffset:100;opacity:0}
+.gfx .tracer circle{fill:#fff;opacity:0}
+.gfx.hit .tracer path{opacity:1;stroke-dashoffset:0;transition:stroke-dashoffset 2.4s cubic-bezier(.25,.6,.4,1)}
+.gfx.hit .tracer circle{opacity:1;transition:opacity .3s 2.3s}
+.g-hole{left:3cqw;top:3cqw;display:flex;align-items:stretch;border-radius:1cqw;overflow:hidden;box-shadow:0 .6cqw 2cqw rgba(0,0,0,.35)}
+.g-hole b{background:#c8302c;color:#fff;font:800 6cqw/1 var(--f-display);padding:1cqw 2.2cqw;display:flex;align-items:center}
+.g-hole span{background:rgba(11,26,19,.88);color:#fff;padding:1.2cqw 2cqw;display:flex;flex-direction:column;justify-content:center;gap:.5cqw}
+.g-hole em{font:700 2.6cqw/1 var(--f-display);font-style:normal;letter-spacing:.06em;text-transform:uppercase}
+.g-hole small{font:500 1.7cqw/1 var(--f-body);color:var(--flag)}
+.g-live{right:3cqw;top:3cqw;display:flex;align-items:center;gap:1cqw;background:rgba(11,26,19,.88);color:#fff;font:600 1.8cqw/1 var(--f-mono);letter-spacing:.12em;text-transform:uppercase;padding:1.2cqw 1.6cqw;border-radius:1cqw}
+.g-live i{width:1.3cqw;height:1.3cqw;border-radius:50%;background:#e5483f}
+.g-live span{color:var(--on-green-muted);border-left:1px solid rgba(255,255,255,.2);padding-left:1cqw}
+.g-ctp{right:3cqw;top:12cqw;width:30cqw;background:rgba(11,26,19,.88);color:#fff;border-radius:1cqw;padding:1.4cqw 1.8cqw;display:grid;gap:.9cqw;font:500 1.9cqw/1.1 var(--f-body)}
+.g-ctp small{font:600 1.5cqw/1 var(--f-mono);letter-spacing:.12em;text-transform:uppercase;color:var(--flag)}
+.g-ctp span{display:flex;gap:1.2cqw;align-items:baseline}
+.g-ctp b{font-family:var(--f-mono);color:var(--on-green-muted)}
+.g-ctp em{margin-left:auto;font:600 1.9cqw/1 var(--f-mono);font-style:normal}
+.g-l3{left:3cqw;right:3cqw;bottom:3cqw;display:flex;align-items:stretch;gap:0;transform:translateY(160%);transition:transform .6s cubic-bezier(.2,.7,.2,1)}
+.g-name{background:rgba(11,26,19,.92);color:#fff;border-left:1.2cqw solid var(--flag);padding:1.4cqw 2.2cqw;border-radius:1cqw 0 0 1cqw;flex:1;min-width:0}
+.g-name b{display:block;font:800 4cqw/1 var(--f-display);text-transform:uppercase;letter-spacing:.02em}
+.g-name span{display:block;font:500 1.9cqw/1.2 var(--f-body);color:var(--on-green-muted);margin-top:.6cqw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.g-res{background:var(--flag);color:#1a1a10;padding:1.4cqw 2.2cqw;border-radius:0 1cqw 1cqw 0;display:flex;flex-direction:column;justify-content:center;transform:scaleX(0);transform-origin:left;transition:transform .45s cubic-bezier(.2,.7,.2,1)}
+.g-res b{font:800 4cqw/1 var(--f-display)}
+.g-res span{font:600 1.5cqw/1.1 var(--f-mono);letter-spacing:.06em;text-transform:uppercase;margin-top:.5cqw}
+.gfx.l3 .g-l3{transform:none}
+.gfx.res .g-res{transform:none}
+/* Without motion: show the finished graphics */
+html:not(.anim) .gfx .g-l3,html:not(.anim) .gfx .g-res{transform:none;transition:none}
+html:not(.anim) .gfx .tracer path{opacity:1;stroke-dashoffset:0}
+html:not(.anim) .gfx .tracer circle{opacity:1}
+/* Replay card */
+.rp .g-rp{left:4cqw;top:4cqw;display:flex;align-items:center;gap:2cqw}
+.rp .g-rp b{background:#c8302c;color:#fff;font:800 5cqw/1 var(--f-display);text-transform:uppercase;letter-spacing:.04em;padding:1.4cqw 2.6cqw;border-radius:1.2cqw}
+.rp .g-rp span{background:rgba(11,26,19,.88);color:#fff;font:600 2.8cqw/1 var(--f-mono);padding:1.6cqw 2cqw;border-radius:1.2cqw}
+.rp .g-rpbar{left:4cqw;right:4cqw;bottom:4cqw;background:rgba(11,26,19,.88);border-radius:1.2cqw;padding:2cqw 2.6cqw;display:grid;gap:1.6cqw;color:#fff;font:700 3.4cqw/1 var(--f-display);text-transform:uppercase;letter-spacing:.04em}
+.rp .g-rpbar .scrub{position:relative;left:auto;right:auto;bottom:auto;height:1cqw;border-radius:1cqw}
+.rp .g-rpbar .scrub i{border-radius:1cqw}

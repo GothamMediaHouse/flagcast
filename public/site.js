@@ -143,3 +143,21 @@
     setInterval(() => { if (!auto || !vis || document.hidden) return; k = (tabs.findIndex((b) => b.getAttribute('aria-selected') === 'true') + 1) % tabs.length; tabs[k].click(); }, 5500);
   }
 })();
+
+// Camera card graphics: tracer after the strike, then the lower third and the result
+(() => {
+  document.querySelectorAll('[data-gfx]').forEach((box) => {
+    const v = box.querySelector('video'); if (!v) return;
+    if (!document.documentElement.classList.contains('anim')) return;
+    let last = 0;
+    v.addEventListener('timeupdate', () => {
+      const t = v.currentTime;
+      if (t < last) box.classList.remove('hit', 'l3', 'res');
+      last = t;
+      if (t > 3.2) box.classList.add('hit');
+      if (t > 5.5) box.classList.add('l3');
+      if (t > 8) box.classList.add('res');
+      if (t > 12.6) box.classList.remove('hit', 'l3', 'res');
+    });
+  });
+})();
