@@ -57,7 +57,8 @@ struct HomeView: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .background { VStack(spacing: 0) { Color.fcGreen.frame(height: 300); Color.fcPaper }.ignoresSafeArea() }
-        .toolbarBackground(.hidden, for: .navigationBar)
+        // clear over the picture, solid green once the page scrolls under the logo and gear
+        .toolbarBackground(Color.fcGreen, for: .navigationBar)
         .toolbarColorScheme(.dark, for: .navigationBar)
         .onAppear { recents = Recents.all(); pros = ProSignIns.all() }
         .sheet(isPresented: $scanning) {
