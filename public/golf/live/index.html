@@ -65,6 +65,20 @@ main { max-width: 720px; margin: 0 auto; padding: 14px max(16px, env(safe-area-i
 .latest button { flex: 0 0 150px; text-align: left; border: 1px solid var(--line); background: var(--card); border-radius: 10px; padding: 9px 10px; font-size: .84rem; line-height: 1.3; }
 .latest button b { display: block; font-weight: 600; }
 .latest button small { color: var(--muted); }
+.p3 .cam canvas.trc { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; }
+.p3 .cam .yds { position: absolute; right: 8px; bottom: 8px; z-index: 2; background: var(--flag); color: var(--on-flag); border-radius: 9px; padding: 5px 9px 4px; text-align: center; line-height: 1; opacity: 0; transition: opacity .4s; }
+.p3 .cam .yds.on { opacity: 1; }
+.p3 .cam .yds b { display: block; font: 800 1.5rem var(--f-display); }
+.p3 .cam .yds small { font: 600 .55rem var(--f-mono); letter-spacing: .1em; }
+.tees { display: flex; flex-direction: column; background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+.tees button { display: flex; align-items: center; gap: 10px; text-align: left; background: none; border: 0; border-top: 1px solid var(--line); padding: 9px 12px; font: inherit; color: inherit; }
+.tees button:first-child { border-top: 0; }
+.tees button.me { background: color-mix(in srgb, var(--flag) 18%, transparent); }
+.tees button .t { flex: 1; font-weight: 600; font-size: .9rem; line-height: 1.25; }
+.tees button .t small { display: block; color: var(--muted); font-weight: 500; font-size: .78rem; }
+.tees button .d { font: 700 1.25rem/1 var(--f-display); text-align: right; }
+.tees button .d small { display: block; font: 600 .55rem var(--f-mono); color: var(--muted); letter-spacing: .08em; }
+.tees button .ic { width: 30px; height: 30px; border-radius: 8px; background: var(--green, #123628); color: var(--flag); display: grid; place-items: center; flex: none; font-size: .8rem; }
 .latest button i { font-style: normal; background: var(--flag); color: var(--on-flag); font: 700 .6rem var(--f-mono); padding: 1px 5px; border-radius: 2px; margin-right: 5px; }
 .p3 .who { display: inline-block; background: var(--flag); color: var(--on-flag); font: 700 .66rem var(--f-mono); letter-spacing: .06em; padding: 2px 8px; border-radius: 999px; margin-bottom: 6px; }
 .p3.mini h2 { font-size: 1.4rem; }
@@ -123,6 +137,7 @@ import { live, esc, eventId } from '/golf/client.js';
 import { appBar, remember } from '/golf/appbar.js';
 import { attach, detach, playReplay, rewind, goLive, replayTime } from '/golf/replay.js';
 import { phoneBanner } from '/golf/phonecast.js';
+import { follow as traceFollow, traceWindow, flightTime } from '/golf/tracer.js';
 import { applyBrand } from '/golf/brandmark.js';
 appBar('live');
 
@@ -228,7 +243,19 @@ function p3View() {
   const latest = reps.length && !camKind ? `<div class="camsec">Latest replays</div><div class="latest">${reps.map((r) => `<button data-rep="${esc(r.id)}"><b><i>REPLAY</i>${esc(r.label || 'Replay')}</b><small>${r.hole ? `Hole ${r.hole}` : 'Clubhouse'} · ${replayTime(r)}</small></button>`).join('')}</div>` : '';
   const secs = kinds.filter((k) => !camKind || k === camKind).map((k) => `<div class="camsec">${esc(CAM_KINDS[k])}</div>` + cams.filter((c) => c.kind === k).map((c) => p3Card(holes[c.n - 1], c)).join('')).join('');
   const rest = bare.length && (!camKind || camKind === 'par3') ? `${cams.length ? `<div class="camsec">${kinds.includes('par3') ? 'More par 3s' : 'Par 3s'}</div>` : ''}${bare.map((h) => p3Card(h, null)).join('')}` : '';
-  return broadcastLink() + chips + latest + secs + rest;
+  return broadcastLink() + chips + teeShots() + latest + secs + rest;
+}
+// tee camera shots with the ball's line, newest first (when Flagcast staff send them to phones); your group's first
+const tracerOn = () => (S.tracer?.on ?? true) && (S.tracer?.phones ?? true);
+const traced = (r) => (tracerOn() && r?.trace?.pts?.length ? r.trace : null);
+// the group whose scorecard this phone keeps (the web scorecard's golf:<event>:<cart code>:team)
+const myTeam = () => { try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k.startsWith(`golf:${eventId()}:`) && k.endsWith(':team')) return JSON.parse(localStorage.getItem(k)) || ''; } } catch {} return ''; };
+function teeShots() {
+  if (camKind) return '';
+  const list = (S.replays || []).filter((r) => traced(r) && camShown(r.hole)).slice(0, 8); if (!list.length) return '';
+  const me = myTeam(); list.sort((a, b) => (b.team === me && me ? 1 : 0) - (a.team === me && me ? 1 : 0));
+  return `<div class="camsec">Tee shots</div><div class="tees">${list.map((r) => { const tr = r.trace, mine = me && r.team === me;
+    return `<button data-rep="${esc(r.id)}"${mine ? ' class="me"' : ''}><span class="ic">▶</span><span class="t">${esc(mine ? 'Your shot' : tr.name || String(r.label || 'Tee shot').replace(/ · (tee )?shot$/, ''))}<small>Hole ${r.hole} · ${replayTime(r)}</small></span>${tr.yds && (S.tracer?.dist ?? true) ? `<span class="d">${tr.yds}<small>YDS EST.</small></span>` : ''}</button>`; }).join('')}</div>`;
 }
 // the switcher is sending its show home: the whole broadcast (cameras and graphics), full screen
 function broadcastLink() {
@@ -253,8 +280,13 @@ async function openReplay(id) {
   const cam = document.querySelector(`#hole-${r.hole} .cam`); if (!cam) return;
   cam.closest('.p3').scrollIntoView({ behavior: 'smooth', block: 'start' });
   cam.querySelectorAll('video').forEach(detach);
-  cam.innerHTML = `<video muted playsinline autoplay controls></video><span class="tag rp">REPLAY</span><div class="camctl"><button data-golive="${r.hole}">Back to live</button></div>${r.label ? `<div class="rmsg">${esc(r.label)}</div>` : ''}`;
-  const res = await playReplay(cam.querySelector('video'), r, S.cams[r.hole], () => backToLive(r.hole));
+  const tr = traced(r), dist = tr && tr.yds && (S.tracer?.dist ?? true);
+  cam.innerHTML = `<video muted playsinline autoplay controls></video>${tr ? '<canvas class="trc"></canvas>' : ''}<span class="tag rp">REPLAY${tr ? ' · TEE CAM' : ''}</span><div class="camctl"><button data-golive="${r.hole}">Back to live</button></div>${tr ? (dist ? `<div class="yds"><b>${tr.yds}</b><small>YDS · EST.</small></div>` : '') : r.label ? `<div class="rmsg">${esc(r.label)}</div>` : ''}`;
+  const v = cam.querySelector('video');
+  // a traced replay stays until the ball has landed (and a moment after), even when its clip ends first
+  let landed = !tr, wait = false; const end = () => { if (landed) backToLive(r.hole); else wait = true; };
+  const res = await playReplay(v, tr ? traceWindow(r) : r, S.cams[r.hole], end);
+  if (res.ok && tr) { const k = cam.querySelector('.yds'); traceFollow(cam.querySelector('canvas.trc'), v, r, { onTick: (s) => { const down = s != null && s >= flightTime(tr); if (k) k.classList.toggle('on', down); if (down && !landed) { landed = true; if (wait) setTimeout(() => backToLive(r.hole), 4000); } } }); }
   if (!res.ok) { const m = cam.querySelector('.rmsg') || cam.appendChild(Object.assign(document.createElement('div'), { className: 'rmsg' })); m.textContent = res.reason; }
 }
 

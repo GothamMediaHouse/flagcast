@@ -86,6 +86,39 @@ const ids = r.j.events.map((e) => e.id); assert.ok(ids.includes(past.id) && ids.
 r = await club('switch', { token: btok, id: past.id, op: 'program', src: { k: 'lb' } }); assert.equal(r.status, 200, JSON.stringify(r.j));
 ok('Flagcast staff can switch any tournament, even one that’s over');
 
+// the ball tracer: a tee camera's set-up, the line on a replay, and straight onto the TVs
+await post('/golf/api/club/admin', { pass: 'local', op: 'cams', id: ev.id, cams: { 6: 'https://cams.example/tee6.m3u8' } });
+r = await club('switch', { token: btok, id: ev.id, op: 'tracer', hole: 6, cal: { tee: [0.5, 0.86], spot: [0.53, 0.53], yds: 220, back: 7 }, phones: false });
+assert.equal(r.status, 200, JSON.stringify(r.j));
+s = await state(ev.id);
+assert.deepEqual(s.tracer.holes[6], { tee: [0.5, 0.86], spot: [0.53, 0.53], yds: 220, back: 7, h: 2.3 }); assert.equal(s.tracer.phones, false); assert.equal(s.tracer.on, true);
+assert.equal((await club('switch', { token: btok, id: ev.id, op: 'tracer', hole: 6, cal: { tee: [0.5, 0.5], spot: [0.5, 0.8], yds: 100 } })).status, 400, 'the spot has to be further up the picture than the tee');
+assert.equal((await post(`/golf/api/${ev.id}/desk`, { key: ev.key, op: 'tracer', on: false })).status, 400, 'not from a desk link');
+ok('a tee camera’s set-up, staff only');
+
+r = await club('switch', { token: btok, id: ev.id, op: 'replay', hole: 6, back: 10, label: 'Tee shot' });
+assert.equal(r.status, 200, JSON.stringify(r.j));
+let rep = (await state(ev.id)).replays[0];
+const line = { at: rep.at - 4000, t: 6, seen: 1.2, yds: 262, name: 'Jamie Fox', pts: [[0, 0.5, 0.86], [0.5, 0.51, 0.6], [6.1, 0.55, 0.55]] };
+r = await club('switch', { token: btok, id: ev.id, op: 'trace', replay: rep.id, trace: line });
+assert.equal(r.status, 200, JSON.stringify(r.j)); s = await state(ev.id); rep = s.replays[0];
+assert.equal(rep.trace.yds, 262); assert.equal(rep.trace.name, 'Jamie Fox'); assert.ok(rep.trace.by); assert.equal(rep.trace.how, 'auto'); assert.equal(rep.trace.pts.length, 3);
+assert.equal(s.live.take.kind, 'replay'); assert.equal(s.live.take.replay, rep.id); assert.equal(s.live.take.secs, 13, 'from before the hit to just after it lands');
+r = await club('switch', { token: btok, id: ev.id, op: 'trace', replay: rep.id, trace: { ...line, yds: 999 } });
+assert.equal(r.j.already, true); assert.equal((await state(ev.id)).replays[0].trace.yds, 262, 'a second switcher doesn’t overwrite it');
+r = await club('switch', { token: btok, id: ev.id, op: 'trace', replay: rep.id, redo: true, trace: { ...line, how: 'drawn', yds: 240 } });
+assert.equal((await state(ev.id)).replays[0].trace.yds, 240, 'Fix it: drawn again');
+assert.equal((await club('switch', { token: btok, id: ev.id, op: 'trace', replay: rep.id, redo: true, trace: { ...line, pts: [[1, 0, 0], [0.5, 1, 1]] } })).status, 400, 'a line going back in time');
+assert.equal((await club('switch', { token: btok, id: ev.id, op: 'trace', replay: rep.id, redo: true, trace: { ...line, at: rep.at + 3600e3 } })).j.trace?.at, undefined);
+assert.equal((await state(ev.id)).replays[0].trace.at, 0, 'a hit long after the replay isn’t kept');
+ok('the ball’s line on a replay, straight onto the TVs, once');
+
+await club('switch', { token: btok, id: ev.id, op: 'replay', hole: 6, back: 10, label: 'Another' });
+const rep2 = (await state(ev.id)).replays[0];
+await club('switch', { token: btok, id: ev.id, op: 'trace', replay: rep2.id, fail: true });
+assert.equal((await state(ev.id)).replays[0].traceFail, true);
+ok('a replay where the ball wasn’t found says so');
+
 await admin('golive-remove', { email: crew });
 assert.equal((await club('switch', { token: tok, id: ev.id, op: 'program', src: { k: 'lb' } })).status, 403);
 ok('taking Can go live away stops the switcher at once');

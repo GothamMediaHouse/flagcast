@@ -22,6 +22,10 @@ final class CameraController {
     private(set) var loading = false
     @ObservationIgnored private var stop: Task<Void, Never>?
     @ObservationIgnored private var endObserver: NSObjectProtocol?
+    /// a traced replay on a stream with no clock: the wall time and player time it was started at
+    @ObservationIgnored private var clockBase: (date: Date, time: Double)?
+    /// a traced clip that ended before the ball landed: the line carries on in real time from here
+    @ObservationIgnored private var endedAt: (s: Double, at: Date)?
 
     init(camURL: URL?) {
         self.camURL = camURL
@@ -49,7 +53,7 @@ final class CameraController {
 
     func goLive() {
         stop?.cancel(); clearEnd()
-        replay = nil; message = nil
+        replay = nil; message = nil; clockBase = nil; endedAt = nil
         guard let camURL else { return }
         if (player.currentItem?.asset as? AVURLAsset)?.url != camURL {
             let item = AVPlayerItem(url: camURL)
@@ -69,19 +73,38 @@ final class CameraController {
         player.play()
     }
 
+    /// seconds since the tee shot was hit, for a traced replay that's playing (nil before it's known)
+    func sinceHit() -> Double? {
+        guard let tr = replay?.trace else { return nil }
+        if let e = endedAt { return e.s + Date().timeIntervalSince(e.at) }
+        guard let item = player.currentItem else { return nil }
+        if let d = item.currentDate(), tr.at > 0 { return d.timeIntervalSince1970 - tr.at / 1000 }
+        if let b = clockBase, tr.at > 0 { return b.date.timeIntervalSince1970 + item.currentTime().seconds - b.time - tr.at / 1000 }
+        if let t = tr.t { return item.currentTime().seconds - t }
+        return nil
+    }
+    /// the size of the picture (for laying the tracer over it)
+    var pictureSize: CGSize { player.currentItem?.presentationSize ?? .zero }
+
     func play(_ r: Replay) async {
         stop?.cancel(); clearEnd()
-        message = nil
+        message = nil; clockBase = nil; endedAt = nil
         replay = r
         loading = true; defer { loading = false }
         if r.isClip, let u = URL(string: r.url) {
             let item = AVPlayerItem(url: u)
             player.replaceCurrentItem(with: item)
             endObserver = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main) { [weak self] _ in
-                Task { @MainActor in self?.goLive() }
+                Task { @MainActor in self?.clipEnded() }
             }
             player.play()
             return
+        }
+        // a traced tee shot plays from 3 s before the hit to 2.5 s after the landing (tracer.js traceWindow)
+        var r = r
+        if let tr = r.trace, tr.at > 0 {
+            let end = tr.at + (tr.flight + 2.5) * 1000
+            r.back = (end - tr.at) / 1000 + 3; r.at = end
         }
         guard let camURL, camURL.path.lowercased().hasSuffix(".m3u8") else { fail("This camera can’t be replayed."); return }
         let item = AVPlayerItem(url: camURL)
@@ -101,11 +124,23 @@ final class CameraController {
             let t = edge - Date().timeIntervalSince(from)
             guard t >= range.start.seconds - 0.5 else { fail("This replay is older than the camera keeps."); return }
             await player.seek(to: CMTime(seconds: t, preferredTimescale: 600))
+            clockBase = (from, t)
         }
         player.play()
-        let len = r.back + 6
+        let len = r.trace != nil ? r.back : r.back + 6
         stop = Task { [weak self] in
             try? await Task.sleep(for: .seconds(len))
+            if !Task.isCancelled { self?.goLive() }
+        }
+    }
+
+    /// a clip finished: a traced one waits for the ball to land first, drawing on in real time
+    private func clipEnded() {
+        guard let tr = replay?.trace, let s = sinceHit(), s < tr.flight + 2.5 else { goLive(); return }
+        endedAt = (s, Date())
+        let wait = tr.flight + 2.5 - s
+        stop = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(wait))
             if !Task.isCancelled { self?.goLive() }
         }
     }
@@ -148,10 +183,13 @@ struct CameraBox: View {
         VStack(alignment: .leading, spacing: 8) {
             ZStack(alignment: .topLeading) {
                 Color(UIColor(hex: 0x0a120e))
-                if camURL != nil || cam.replay != nil { VideoPlayer(player: cam.player) }
+                if camURL != nil || cam.replay != nil {
+                    VideoPlayer(player: cam.player)
+                    if cam.replay?.trace != nil { TracerOverlay(cam: cam) }
+                }
                 else { Text("No camera on this hole").font(.subheadline).foregroundStyle(Color(UIColor(hex: 0xa9bdb0))).frame(maxWidth: .infinity, maxHeight: .infinity) }
                 if camURL != nil || cam.replay != nil {
-                    Text(cam.replay != nil ? "REPLAY" : "LIVE").font(.caption2.monospaced().weight(.semibold)).tracking(1)
+                    Text(cam.replay == nil ? "LIVE" : cam.replay?.trace != nil ? "REPLAY · TEE CAM" : "REPLAY").font(.caption2.monospaced().weight(.semibold)).tracking(1)
                         .padding(.horizontal, 6).padding(.vertical, 2)
                         .background(cam.replay != nil ? Color(UIColor(hex: 0xe8c547)) : Color(UIColor(hex: 0xc8312b)))
                         .foregroundStyle(cam.replay != nil ? Color.fcOnFlag : .white)
@@ -202,7 +240,7 @@ struct CameraBox: View {
                 Text("Replays").fcLabel()
                 FlowLayout(spacing: 6) {
                     ForEach(replays) { r in
-                        Chip(title: "\(r.label.isEmpty ? "Replay" : r.label) · \(Fmt.time(r.at))", on: cam.replay?.id == r.id) {
+                        Chip(title: r.chipTitle, on: cam.replay?.id == r.id) {
                             Task { await cam.play(r) }
                         }
                     }
@@ -229,6 +267,7 @@ struct FullscreenCamera: View {
         ZStack {
             Color.black.ignoresSafeArea()
             VideoPlayer(player: cam.player).ignoresSafeArea().allowsHitTesting(false)
+            if cam.replay?.trace != nil { TracerOverlay(cam: cam, big: true).ignoresSafeArea() }
             Color.clear.contentShape(Rectangle()).onTapGesture { withAnimation { controls.toggle() }; autoHide() }
             if controls {
                 VStack {
@@ -254,7 +293,7 @@ struct FullscreenCamera: View {
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 6) {
                                 ForEach(replays) { r in
-                                    Chip(title: "\(r.label.isEmpty ? "Replay" : r.label) · \(Fmt.time(r.at))", on: cam.replay?.id == r.id) { Task { await cam.play(r) }; autoHide() }
+                                    Chip(title: r.chipTitle, on: cam.replay?.id == r.id) { Task { await cam.play(r) }; autoHide() }
                                 }
                             }
                         }
@@ -275,6 +314,88 @@ struct FullscreenCamera: View {
     private func autoHide() {
         hideTask?.cancel()
         hideTask = Task { try? await Task.sleep(for: .seconds(4)); if !Task.isCancelled { withAnimation { controls = false } } }
+    }
+}
+
+extension Replay {
+    /// the chip under a camera: "Tee shot · 247 yds" for a traced tee shot, else its label and time
+    var chipTitle: String {
+        if let tr = trace {
+            let who = !tr.name.isEmpty ? tr.name : label.isEmpty ? "Tee shot" : label
+            return tr.yds > 0 ? "\(who) · \(tr.yds) yds" : "\(who) · \(Fmt.time(at))"
+        }
+        return "\(label.isEmpty ? "Replay" : label) · \(Fmt.time(at))"
+    }
+}
+
+/// The ball's flight drawn over a tee camera replay (public/golf/tracer.js drawTrace): a gold line that thins as the
+/// ball goes away, with a glow and a white core, rings where it lands, and the estimated carry once it's down.
+struct TracerOverlay: View {
+    var cam: CameraController
+    var big = false
+    static let gold = Color(UIColor(hex: 0xe8c547))
+
+    var body: some View {
+        TimelineView(.animation) { _ in
+            let s = cam.sinceHit(), tr = cam.replay?.trace
+            ZStack(alignment: .bottomTrailing) {
+                Canvas { g, size in
+                    guard let tr, let s else { return }
+                    draw(&g, rect: fit(cam.pictureSize, in: size), tr: tr, s: s)
+                }
+                if let tr, tr.yds > 0, let s, s >= tr.flight {
+                    VStack(spacing: 1) {
+                        Text("\(tr.yds)").font(FCType.display(big ? 34 : 24))
+                        Text("YDS · EST.").font(.system(size: big ? 10 : 8, weight: .semibold, design: .monospaced)).tracking(1)
+                    }
+                    .padding(.horizontal, 9).padding(.vertical, 5)
+                    .background(Self.gold, in: RoundedRectangle(cornerRadius: 9)).foregroundStyle(Color.fcOnFlag)
+                    .padding(big ? 24 : 8).padding(.bottom, big ? 70 : 0)
+                    .transition(.opacity)
+                }
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    /// where the picture sits in the view (fitted, like VideoPlayer)
+    private func fit(_ pic: CGSize, in box: CGSize) -> CGRect {
+        let p = pic.width > 0 && pic.height > 0 ? pic : CGSize(width: 16, height: 9)
+        let k = min(box.width / p.width, box.height / p.height), w = p.width * k, h = p.height * k
+        return CGRect(x: (box.width - w) / 2, y: (box.height - h) / 2, width: w, height: h)
+    }
+
+    private func draw(_ g: inout GraphicsContext, rect R: CGRect, tr: Trace, s: Double) {
+        guard let hd = tr.head(s) else { return }
+        let P = { (x: Double, y: Double) in CGPoint(x: R.minX + x * R.width, y: R.minY + y * R.height) }
+        var pts = tr.pts.prefix(hd.i).map { P($0[1], $0[2]) }
+        if !hd.landed { pts.append(P(hd.x, hd.y)) }
+        guard pts.count >= 2 else { return }
+        let n = tr.pts.count, w0 = R.width * 0.013, w1 = R.width * 0.0028
+        func ribbon(_ scale: Double) -> Path {
+            var L: [CGPoint] = [], Rr: [CGPoint] = []
+            for i in pts.indices {
+                let a = pts[max(0, i - 1)], b = pts[min(pts.count - 1, i + 1)], c = pts[i]
+                var dx = b.x - a.x, dy = b.y - a.y; let l = max(0.0001, hypot(dx, dy)); dx /= l; dy /= l
+                let w = (w0 + (w1 - w0) * min(1, Double(i) / Double(max(1, n - 1)))) * scale / 2
+                L.append(CGPoint(x: c.x - dy * w, y: c.y + dx * w)); Rr.append(CGPoint(x: c.x + dy * w, y: c.y - dx * w))
+            }
+            var p = Path(); p.addLines(L + Rr.reversed()); p.closeSubpath(); return p
+        }
+        var glow = g; glow.addFilter(.blur(radius: R.width * 0.008))
+        glow.fill(ribbon(1.8), with: .color(Self.gold.opacity(0.55)))
+        g.fill(ribbon(1), with: .color(Self.gold))
+        g.fill(ribbon(0.38), with: .color(Color(UIColor(hex: 0xfffbe6))))
+        let h = pts[pts.count - 1]
+        if hd.landed {
+            let r1 = CGRect(x: h.x - R.width * 0.02, y: h.y - R.width * 0.006, width: R.width * 0.04, height: R.width * 0.012)
+            let r2 = CGRect(x: h.x - R.width * 0.038, y: h.y - R.width * 0.011, width: R.width * 0.076, height: R.width * 0.022)
+            g.stroke(Path(ellipseIn: r1), with: .color(Self.gold), lineWidth: R.width * 0.0028)
+            g.stroke(Path(ellipseIn: r2), with: .color(Self.gold.opacity(0.5)), lineWidth: R.width * 0.0018)
+        }
+        let b = Path(ellipseIn: CGRect(x: h.x - R.width * 0.0045, y: h.y - R.width * 0.0045, width: R.width * 0.009, height: R.width * 0.009))
+        g.fill(b, with: .color(.white)); g.stroke(b, with: .color(Self.gold), lineWidth: R.width * 0.002)
     }
 }
 

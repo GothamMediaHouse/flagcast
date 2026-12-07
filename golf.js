@@ -201,8 +201,37 @@ function programSrc(x, ev) {
   const n = Number(x.hole);
   return Number.isInteger(n) && n >= 0 && n <= 18 && (n === 0 || ev.course.holes[n - 1]) ? { k: 'cam', hole: n } : null;
 }
-// what the switcher may do besides the program: take over every screen (ace, announcement, sponsor), replays
-const SWITCH_OPS = new Set(['take', 'replay']);
+// what the switcher may do besides the program: take over every screen (ace, announcement, sponsor), replays, and the
+// ball tracer on tee cameras (its set-up, and the line it found on a replay). Only staff: no desk link or PIN can.
+const SWITCH_OPS = new Set(['take', 'replay', 'tracer', 'trace']);
+// the ball tracer (public/golf/tracer.js): ev.tracer = { on, dist, auto, phones, holes: { [hole]: cal } }, a cal being
+// { tee: [x, y], spot: [x, y], yds, back, h } (x, y from 0 to 1 across the camera's picture). A replay's trace:
+// { at, t, pts: [[s, x, y]], seen, yds, how, name, by } (tracer.js says what each is)
+export const TRACER_DEFAULT = { on: true, dist: true, auto: true, phones: true, holes: {} };
+const fin = (v, lo, hi) => { const n = Number(v); return Number.isFinite(n) && n >= lo && n <= hi ? n : null; };
+const xy = (p) => (Array.isArray(p) && fin(p[0], 0, 1) != null && fin(p[1], 0, 1) != null ? [+(+p[0]).toFixed(4), +(+p[1]).toFixed(4)] : null);
+export function cleanCal(c) {
+  const tee = xy(c?.tee), spot = xy(c?.spot), yds = fin(c?.yds, 20, 600);
+  if (!tee || !spot || yds == null || spot[1] >= tee[1] - 0.01) return null;
+  return { tee, spot, yds: Math.round(yds), back: fin(c.back, 1, 40) ?? 6, h: fin(c.h, 0.5, 10) ?? 2.3 };
+}
+export function cleanTrace(tr, r, by) {
+  if (!tr || !Array.isArray(tr.pts)) return null;
+  const pts = [];
+  for (const p of tr.pts.slice(0, 120)) {
+    const t = fin(p?.[0], 0, 15), x = fin(p?.[1], -0.5, 1.5), y = fin(p?.[2], -0.5, 1.5);
+    if (t == null || x == null || y == null || (pts.length && t < pts[pts.length - 1][0])) return null;
+    pts.push([+t.toFixed(3), +x.toFixed(4), +y.toFixed(4)]);
+  }
+  if (pts.length < 2) return null;
+  // the hit: within the replay (its clip starts back seconds before it was marked, and runs a few seconds after)
+  const at = fin(tr.at, r.at - (r.back + 15) * 1000, r.at + 20000);
+  return { at: at == null ? 0 : Math.round(at), t: fin(tr.t, 0, 300) ?? 0, pts, seen: fin(tr.seen, 0, 15) ?? 0, yds: Math.round(fin(tr.yds, 0, 450) ?? 0),
+    how: tr.how === 'drawn' ? 'drawn' : 'auto', name: clip(tr.name, 60), by: clip(by, 40) };
+}
+const flightSecs = (tr) => (tr && tr.pts.length ? tr.pts[tr.pts.length - 1][0] : 0);
+// how long a replay takes over the screens: a traced one from 3 s before the hit to just after it lands
+const replaySecs = (r, secs) => num(secs, 8, 120, r.trace?.at ? Math.ceil(flightSecs(r.trace)) + 6 : r.url ? 30 : r.back + 5);
 export const PAGE_KINDS = ['lb', 'matches', 'indiv', 'p3', 'cam', 'contests', 'skins', 'fund', 'sponsors', 'sponsor', 'schedule'];
 // changes made on the day (desk or a pro's PIN); marshals post contest results and save replays
 const INVITE_MAX = 4, INVITE_TOTAL = 1500; // emails per player (the first and 3 resends), and per tournament
@@ -1392,7 +1421,7 @@ export class GolfEvent extends DurableObject {
       if (b.kind === 'clear') { ev.live = { force: {}, take: null }; }
       else if (b.kind === 'replay') {
         const r = (ev.replays || []).find((x) => x.id === b.replay); if (!r) return json({ error: 'That replay is gone' }, 404);
-        ev.live.take = { kind: 'replay', replay: r.id, text: r.label, at: now, secs: num(b.secs, 8, 120, r.url ? 30 : r.back + 5) };
+        ev.live.take = { kind: 'replay', replay: r.id, text: r.label, at: now, secs: replaySecs(r, b.secs) };
       } else if (['ace', 'msg', 'sponsor'].includes(b.kind)) ev.live.take = { kind: b.kind, text: clip(b.text, 140), sponsor: clip(b.sponsor, 12), at: now, secs: num(b.secs, 5, 120, 25) };
       else return json({ error: 'Unknown take-over' }, 400);
     } else if (b.op === 'replay') { // par 3 replays: a clip link (.mp4 or .m3u8), or a mark on the live camera to play back
@@ -1406,6 +1435,25 @@ export class GolfEvent extends DurableObject {
         const r = { id: rand(6, 'abcdefghijkmnpqrstuvwxyz23456789'), hole, label: clip(b.label, 80), url, at: now, back: url ? 0 : num(b.back, 5, 120, REPLAY_BACK), by: clip(by, 40) };
         ev.replays = [r, ...(ev.replays || [])].slice(0, 60);
         if (b.screens) ev.live.take = { kind: 'replay', replay: r.id, text: r.label, at: now, secs: num(b.secs, 8, 120, url ? 30 : r.back + 5) };
+      }
+    } else if (b.op === 'tracer') { // the ball tracer's switches, and a tee camera's set-up ({ hole, cal }, cal null takes it off)
+      const t = ev.tracer = { ...TRACER_DEFAULT, ...(ev.tracer || {}) }; t.holes = { ...(t.holes || {}) };
+      for (const k of ['on', 'dist', 'auto', 'phones']) if (b[k] !== undefined) t[k] = !!b[k];
+      if (b.hole !== undefined) {
+        const n = num(b.hole, 0, 18, -1); if (n < 1 || !ev.course.holes[n - 1]) return json({ error: 'Pick a hole' }, 400);
+        if (b.cal === null) delete t.holes[n];
+        else { const c = cleanCal(b.cal); if (!c) return json({ error: 'Tap the ball on the tee, then a spot further down the fairway, and say how far it is.' }, 400); t.holes[n] = c; }
+      }
+    } else if (b.op === 'trace') { // the ball's line on a replay, from the switcher (found in the video, or drawn); { fail } when it wasn't found
+      const r = (ev.replays || []).find((x) => x.id === b.replay); if (!r) return json({ error: 'That replay is gone' }, 404);
+      if (r.trace && !b.redo) return json({ ok: true, trace: r.trace, already: true }); // another switcher got there first
+      if (b.fail) { if (!r.trace) r.traceFail = true; }
+      else {
+        const tr = cleanTrace(b.trace, r, by); if (!tr) return json({ error: 'That line doesn’t look right. Draw it again.' }, 400);
+        r.trace = tr; delete r.traceFail;
+        // straight onto the screens after a fresh shot, when the switcher says so
+        const t = { ...TRACER_DEFAULT, ...(ev.tracer || {}) };
+        if (t.on && t.auto && !b.redo && !b.quiet && tr.at && now - tr.at < 120000) ev.live.take = { kind: 'replay', replay: r.id, text: r.label, at: now, secs: replaySecs(r) };
       }
     } else if (b.op === 'map') { // hole GPS: the whole course map, from the map page (desk link or a pro walking the course)
       ev.map = { ...keepGreens(cleanMap(b.map), ev.map), at: now, by: clip(by, 40) };

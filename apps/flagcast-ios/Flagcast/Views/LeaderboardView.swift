@@ -468,7 +468,21 @@ struct LeaderboardScreen: View {
                 }
             }
         }
-        let reps = Array(s.replays.filter { shown.contains($0.hole) }.prefix(8))
+        let tees = Array(s.replays.filter { $0.trace != nil && shown.contains($0.hole) }.prefix(8))
+            .sorted { (mine.contains($0.team) ? 1 : 0) > (mine.contains($1.team) ? 1 : 0) }
+        if pick == nil && !tees.isEmpty {
+            Text("Tee shots").fcLabel()
+            VStack(spacing: 0) {
+                ForEach(Array(tees.enumerated()), id: \.element.id) { i, r in
+                    if i > 0 { Divider() }
+                    teeShotRow(r)
+                }
+            }
+            .background(Color.fcCard, in: RoundedRectangle(cornerRadius: 14))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.fcLine))
+            .clipShape(RoundedRectangle(cornerRadius: 14))
+        }
+        let reps = Array(s.replays.filter { $0.trace == nil && shown.contains($0.hole) }.prefix(8))
         if pick == nil && !reps.isEmpty {
             Text("Latest replays").fcLabel()
             ScrollView(.horizontal, showsIndicators: false) {
@@ -487,6 +501,35 @@ struct LeaderboardScreen: View {
             if !cams.isEmpty { Text(kinds.contains(.par3) ? "More par 3s" : "Par 3s").fcLabel().padding(.top, 4) }
             ForEach(bare, id: \.n) { h in holeCard(s, h, nil) }
         }
+    }
+
+    /// a tee shot with the ball tracer: who, hole and time, and the estimated carry; plays full screen with the line drawn
+    private func teeShotRow(_ r: Replay) -> some View {
+        let tr = r.trace, me = mine.contains(r.team)
+        let who = me ? "Your shot" : !(tr?.name ?? "").isEmpty ? tr!.name : r.label.isEmpty ? "Tee shot" : r.label.replacingOccurrences(of: " · tee shot", with: "").replacingOccurrences(of: " · shot", with: "")
+        return Button { replayOpen = r } label: {
+            HStack(spacing: 10) {
+                Image(systemName: "play.fill").font(.caption).foregroundStyle(Color.fcFlag)
+                    .frame(width: 30, height: 30).background(Color(UIColor(hex: 0x123628)), in: RoundedRectangle(cornerRadius: 8))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(who).font(.subheadline.weight(.semibold)).foregroundStyle(Color.fcInk).lineLimit(1)
+                    Text("Hole \(r.hole) · \(Fmt.time(r.at))").font(.caption).foregroundStyle(Color.fcMuted)
+                }
+                Spacer(minLength: 6)
+                if let y = tr?.yds, y > 0 {
+                    VStack(alignment: .trailing, spacing: 1) {
+                        Text("\(y)").font(FCType.display(22)).foregroundStyle(Color.fcInk)
+                        Text("YDS EST.").font(.system(size: 9, weight: .semibold, design: .monospaced)).foregroundStyle(Color.fcMuted)
+                    }
+                }
+            }
+            .padding(.horizontal, 12).padding(.vertical, 9)
+            .background(me ? Color.fcFlag.opacity(0.18) : .clear)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(who), hole \(r.hole)\(tr.map { $0.yds > 0 ? ", about \($0.yds) yards" : "" } ?? "")")
+        .accessibilityHint("Plays the tee shot with the ball's flight drawn")
     }
 
     /// a replay in the Latest replays strip: plays full screen

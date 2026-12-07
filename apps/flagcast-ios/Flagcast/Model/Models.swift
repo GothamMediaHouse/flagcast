@@ -294,12 +294,50 @@ struct Replay: Codable, Hashable, Identifiable {
     var id: String, hole: Int, label: String, url: String, at: Double, back: Double, by: String
     /// a golfer's "Save your shot" (by "golfer"): the cart that saved it
     var team: String = ""
+    /// the ball's flight on a tee camera replay (public/golf/tracer.js), when the switcher found or drew it
+    var trace: Trace?
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
         id = c.str(.id); hole = c.int(.hole, 1); label = c.str(.label); url = c.str(.url)
         at = c.dbl(.at, 0); back = c.dbl(.back, 25); by = c.str(.by); team = c.str(.team)
+        trace = (try? c.decodeIfPresent(Trace.self, forKey: .trace)).flatMap { $0.pts.count > 1 ? $0 : nil }
     }
     var isClip: Bool { !url.isEmpty }
+}
+
+/// A tee shot's ball flight (golf.js cleanTrace): at = wall-clock ms of the hit, t = seconds into a clip link,
+/// pts = [seconds since the hit, x, y] with x, y from 0 to 1 across the picture, seen = seconds the camera saw it,
+/// yds = estimated carry, how = "auto" or "drawn", name = who hit it.
+struct Trace: Codable, Hashable {
+    var at: Double = 0, t: Double?, pts: [[Double]] = [], seen: Double = 0, yds: Int = 0, how = "", name = ""
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        at = c.dbl(.at, 0); t = try? c.decodeIfPresent(Double.self, forKey: .t); seen = c.dbl(.seen, 0); yds = c.int(.yds, 0)
+        how = c.str(.how); name = c.str(.name)
+        pts = ((try? c.decodeIfPresent([[Double]].self, forKey: .pts)) ?? []).filter { $0.count >= 3 }
+    }
+    /// seconds from the hit to the landing
+    var flight: Double { pts.last?[0] ?? 0 }
+    /// where the ball is s seconds after the hit: the points drawn so far and the head (nil before the hit)
+    func head(_ s: Double) -> (i: Int, x: Double, y: Double, landed: Bool)? {
+        guard let f = pts.first, s >= 0 else { return nil }
+        if s <= f[0] { return (0, f[1], f[2], false) }
+        for i in 1..<pts.count where s < pts[i][0] {
+            let a = pts[i - 1], b = pts[i], k = (s - a[0]) / max(0.0001, b[0] - a[0])
+            return (i, a[1] + k * (b[1] - a[1]), a[2] + k * (b[2] - a[2]), false)
+        }
+        let l = pts[pts.count - 1]; return (pts.count, l[1], l[2], true)
+    }
+}
+
+/// The ball tracer switches staff set in the switcher (golf.js op "tracer"): on, distances shown, on golfers' phones.
+struct TracerSet: Codable, Hashable {
+    var on = true, dist = true, phones = true
+    init() {}
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        on = c.bool(.on, true); dist = c.bool(.dist, true); phones = c.bool(.phones, true)
+    }
 }
 
 /// The club's course map for hole GPS (golf.js cleanMap): per hole the tee, the front / middle / back of the green,
@@ -495,11 +533,13 @@ struct EventState: Codable, Hashable {
     var past: [Int: PastRound] = [:]
     /// a casual round a golfer started in the app (round.js): one group, no club, the Invite button instead of a cart card
     var casual = false
+    /// the ball tracer switches (switcher): whether phones draw tee shot flights and their carry
+    var tracer = TracerSet()
 
     enum CodingKeys: String, CodingKey {
         case id, name, club, date, course, format, sideGames, flights, teams, matches, screens, cams, sponsors, schedule, displays, fund, contests
         case locked, aces, flash, news, nudges, live, replays, map, pinsheet, scores, online, brand, lastAt, photos, notesOff, golive, camsOff, clipsOff, nocam, junior, pace, paceGoal
-        case rounds, round, boardBy, past, casual
+        case rounds, round, boardBy, past, casual, tracer
     }
     init() {}
     init(from d: Decoder) throws {
@@ -543,6 +583,10 @@ struct EventState: Codable, Hashable {
         let rawPast = (try? c.decodeIfPresent([String: Lenient<PastRound>].self, forKey: .past)) ?? [:]
         past = Dictionary(uniqueKeysWithValues: rawPast.compactMap { k, v in Int(k).flatMap { n in v.value.map { (n, $0) } } })
         casual = c.bool(.casual, false)
+        tracer = (try? c.decodeIfPresent(TracerSet.self, forKey: .tracer)) ?? TracerSet()
+        // the switcher's tracer switches decide what golfers see: no line when it's off for phones, no carry with distances off
+        if !(tracer.on && tracer.phones) { for i in replays.indices { replays[i].trace = nil } }
+        else if !tracer.dist { for i in replays.indices { replays[i].trace?.yds = 0 } }
     }
     func encode(to e: Encoder) throws {
         var c = e.container(keyedBy: CodingKeys.self)
@@ -561,7 +605,7 @@ struct EventState: Codable, Hashable {
         try c.encode(pace, forKey: .pace); try c.encode(paceGoal, forKey: .paceGoal)
         try c.encode(rounds, forKey: .rounds); try c.encode(round, forKey: .round); try c.encode(boardBy, forKey: .boardBy)
         try c.encode(Dictionary(uniqueKeysWithValues: past.map { (String($0.key), $0.value) }), forKey: .past)
-        try c.encode(casual, forKey: .casual)
+        try c.encode(casual, forKey: .casual); try c.encode(tracer, forKey: .tracer)
     }
 
     /// "Sat, Nov 21" for the tournament's day (it's stored as 2026-11-21, a day where the club is)

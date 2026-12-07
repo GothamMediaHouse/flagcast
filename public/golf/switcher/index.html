@@ -155,6 +155,37 @@ dialog input, dialog select { width: 100%; background: var(--panel-2); border: 1
 dialog .btns { display: flex; justify-content: flex-end; gap: 8px; }
 dialog .btns button { border-radius: 8px; padding: 9px 16px; border: 1px solid var(--line); background: var(--panel-2); font-weight: 600; }
 dialog .btns button.go { background: var(--red); border-color: var(--red); color: #fff; }
+/* ball tracer (tee cameras) */
+.ace.trc { font-size: 21px; }
+.ace.trc:disabled { opacity: .45; cursor: default; }
+.tlist { display: flex; flex-direction: column; gap: 4px; }
+.tl { display: grid; grid-template-columns: 1fr auto auto; gap: 2px 6px; align-items: center; background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px 6px 10px; }
+.tl b { grid-column: 1; grid-row: 1; font: 700 14px var(--f-display); letter-spacing: .04em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tl span { grid-column: 1; grid-row: 2; font-size: 11.5px; color: var(--dim); }
+.tl span.ok { color: var(--flag); } .tl span.bad { color: #f0a39e; }
+.tl button { grid-row: 1 / 3; grid-column: 2; background: #1d3a2c; border: 1px solid #2c5a43; border-radius: 6px; padding: 6px 9px; font: 700 12px var(--f-display); letter-spacing: .08em; text-transform: uppercase; }
+.tl button.fix { grid-column: 3; background: transparent; border-color: var(--line); color: var(--dim); }
+.tl button:disabled { opacity: .35; }
+.row4 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.tsw { display: flex; align-items: center; gap: 8px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px; text-align: left; font: 700 13px var(--f-display); letter-spacing: .05em; text-transform: uppercase; }
+.tsw i { width: 28px; height: 16px; border-radius: 9px; background: #3a4a40; position: relative; flex: none; }
+.tsw i::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: #c9d1cb; transition: left .15s; }
+.tsw.on { border-color: #2f6b4c; } .tsw.on i { background: var(--accent); } .tsw.on i::after { left: 14px; background: #fff; }
+.tquiet { font-size: 12px; color: var(--mute); }
+#tdlg { width: min(980px, 96vw); }
+#tdlg .pic { position: relative; aspect-ratio: 16 / 9; background: #000; border-radius: 8px; overflow: hidden; cursor: crosshair; touch-action: none; }
+#tdlg .pic video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+#tdlg .pic canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+#tdlg .steps { display: flex; gap: 8px; margin: 10px 0; flex-wrap: wrap; }
+#tdlg .steps span { border: 1px solid var(--line); border-radius: 999px; padding: 5px 11px; font-size: 12.5px; color: var(--dim); }
+#tdlg .steps span.on { border-color: var(--flag); color: var(--txt); }
+#tdlg .steps span.done { color: var(--accent); border-color: #2c5a43; }
+#tdlg .f3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+#tdlg label { font-size: 12.5px; color: var(--dim); }
+#tdlg .hint { font-size: 13px; color: var(--dim); margin: 0 0 8px; }
+#tdlg .ctl { display: flex; gap: 8px; align-items: center; margin-top: 8px; flex-wrap: wrap; }
+#tdlg .ctl button { border-radius: 8px; padding: 8px 12px; border: 1px solid var(--line); background: var(--panel-2); font-weight: 600; }
+#tdlg .ctl button.y { background: var(--flag); border-color: var(--flag); color: #1a1a10; }
 </style>
 </head>
 <body>
@@ -208,6 +239,15 @@ dialog .btns button.go { background: var(--red); border-color: var(--red); color
     <div class="grp"><small>Replay</small>
       <div class="row3" id="rp"></div>
     </div>
+    <div class="grp" id="trcGrp"><small>Ball tracer · tee cameras</small>
+      <button class="ace trc" id="trcGo">Replay with tracer <span id="trcSub">No tee shots yet</span></button>
+      <div class="tlist" id="trcList"></div>
+      <div class="row4" id="trcSw">
+        <button class="tsw" data-tsw="on"><i></i>Ball tracer</button><button class="tsw" data-tsw="dist"><i></i>Distance</button>
+        <button class="tsw" data-tsw="auto"><i></i>Auto replay</button><button class="tsw" data-tsw="phones"><i></i>To phones</button>
+      </div>
+      <div class="row2"><button class="sb" id="trcSetup"><span id="trcSetupSub">Tee cameras</span>Set up…</button><button class="sb" id="trcDraw"><span>Ball not found?</span>Draw it…</button></div>
+    </div>
     <div class="grp"><small>Take over every screen</small>
       <button class="ace" id="ace">Ace! <span id="aceSub">Hole in one</span></button>
       <div class="row2"><button class="sb" id="msgBtn"><span>Big text</span>Announcement</button><button class="sb" id="spBtn"><span>Full screen</span>Sponsor moment</button></div>
@@ -217,6 +257,7 @@ dialog .btns button.go { background: var(--red); border-color: var(--red); color
   </aside>
 </div>
 
+<dialog id="tdlg"><form method="dialog"><h4 id="tdTitle"></h4><div id="tdBody"></div><div class="btns"><button value="no">Cancel</button><button value="ok" class="go" id="tdGo">Save</button></div></form></dialog>
 <dialog id="dlg"><form method="dialog"><h4 id="dlgTitle"></h4><div id="dlgBody"></div><div class="btns"><button value="no">Cancel</button><button value="ok" class="go" id="dlgGo">Put it on</button></div></form></dialog>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/hls.js/1.5.13/hls.min.js"></script>
@@ -225,6 +266,7 @@ import { board, camList, contestLeader, fmtPar, paceOf, mark } from '/golf/core.
 import { live, eventId } from '/golf/client.js';
 import { api, token, esc } from '/golf/club.js';
 import { attach, detach } from '/golf/replay.js';
+import { analyse, camera, drawnShot, tracePts, drawTrace, follow as traceFollow, traceWindow, videoClock } from '/golf/tracer.js';
 
 const $ = (id) => document.getElementById(id);
 const q = new URLSearchParams(location.search);
@@ -423,7 +465,11 @@ function drawReplays() {
 }
 $('rp').onclick = async (e) => {
   const b = e.target.closest('button'); if (!b || b.disabled) return;
-  if (b.dataset.back) { const p = P(); return send({ op: 'replay', hole: p.src.hole, back: +b.dataset.back, label: '', screens: true }).catch(() => {}); }
+  if (b.dataset.back) {
+    // a tee camera: name it after the group on the tee, and leave the TVs to the tracer (Auto replay) unless it's off
+    const p = P(), n = p.src.hole, g = teeCam(n) ? S.teams.find((t) => holeNow(t) === n) : null, auto = teeCam(n) && TR().on && TR().auto;
+    return send({ op: 'replay', hole: n, back: +b.dataset.back, label: g ? (teamLine(g)?.name || g.name || '') : '', screens: !auto }).catch(() => {});
+  }
   const reps = (S.replays || []).slice(0, 20);
   const r = await ask('Play a saved replay', `<select name="a">${reps.map((x) => `<option value="${esc(x.id)}">${esc(x.label || 'Replay')} · ${x.hole ? `Hole ${x.hole}` : 'Clubhouse'} · ${new Date(x.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</option>`).join('')}</select>`);
   if (r) send({ op: 'take', kind: 'replay', replay: r.a }).catch(() => {});
@@ -447,6 +493,153 @@ function ask(title, body) {
     d.onclose = () => { const f = new FormData(d.querySelector('form')); res(d.returnValue === 'ok' ? { a: String(f.get('a') || '').trim(), b: String(f.get('b') || '').trim() } : null); };
     d.returnValue = ''; d.showModal(); d.querySelector('input, select')?.focus();
   });
+}
+
+// ---- ball tracer: tee cameras (tracer.js) ----
+// Each new replay on a tee camera hole is played off screen here, the ball found and its flight worked out, and the line
+// saved on the replay (golf.js op 'trace'); with Auto replay on it goes straight to the TVs. Any open switcher does it;
+// the first to finish wins. When the ball isn't found, Draw it: pause on the hit and tap where it landed.
+const TR = () => ({ on: true, dist: true, auto: true, phones: true, holes: {}, ...(S?.tracer || {}) });
+const teeCam = (n) => !!TR().holes[n];
+const camUrl = (n) => camList(S, { all: true }).find((c) => c.n === n)?.url || S.cams?.[n] || '';
+const clipCam = (u) => /\/golf\/api\/cam\/[0-9a-f]{32}\/video\.m3u8$/.test(u || '');
+// the replay as a clip of the hole's camera, with the camera's clock (what analyse needs)
+const clipOf = (r) => (r.url && /\.m3u8(\?|$)/.test(r.url) ? r.url : clipCam(camUrl(r.hole)) ? `${camUrl(r.hole)}?from=${Math.round(r.at - (r.back || 10) * 1000)}&len=${(r.back || 10) + 6}` : '');
+const priorFor = (n) => { const h = S.course.holes[n - 1]; return h && h.par === 3 && h.yds ? { yds: h.yds } : {}; };
+const trWork = { busy: null, tried: new Set(), pct: 0 };
+const teeReps = () => (S.replays || []).filter((r) => teeCam(r.hole)).slice(0, 12);
+function trStatus(r) {
+  if (r.trace) return [`${r.trace.how === 'drawn' ? 'Drawn' : 'Found'}${r.trace.yds && TR().dist ? ` · ${r.trace.yds} yds est.` : ''}`, 'ok'];
+  if (trWork.busy === r.id) return [`Finding the ball… ${Math.round(trWork.pct * 100)}%`, ''];
+  if (r.traceFail || trWork.tried.has(r.id)) return ['Ball not found · Fix to draw it', 'bad'];
+  if (!clipOf(r)) return ['This camera can’t be traced', 'bad'];
+  if (Date.now() - r.at < 7000) return ['Waiting for the clip…', ''];
+  return ['Waiting…', ''];
+}
+function drawTracer() {
+  const t = TR(), reps = teeReps(), ready = reps.find((r) => r.trace), holes = Object.keys(t.holes);
+  $('trcSw').querySelectorAll('[data-tsw]').forEach((b) => b.classList.toggle('on', !!t[b.dataset.tsw]));
+  $('trcSetupSub').textContent = holes.length ? `Tee cameras: hole${holes.length > 1 ? 's' : ''} ${holes.join(', ')}` : 'No tee cameras yet';
+  $('trcGo').disabled = !ready || !t.on;
+  $('trcSub').textContent = ready ? `${tName(ready)} · hole ${ready.hole}` : holes.length ? 'No tee shots yet' : 'Set up a tee camera first';
+  $('trcDraw').disabled = !reps.length;
+  $('trcList').innerHTML = reps.slice(0, 4).map((r) => { const [st, cls] = trStatus(r);
+    return `<div class="tl"><b>${esc(tName(r))} · hole ${r.hole}</b><span class="${cls}">${esc(st)}</span><button data-tgo="${esc(r.id)}"${r.trace && t.on ? '' : ' disabled'}>Go</button><button class="fix" data-tfix="${esc(r.id)}">Fix</button></div>`; }).join('')
+    || `<div class="tquiet">${holes.length ? 'Tee shots show here a few seconds after they’re hit: tap Last 10 s on a tee camera, or golfers save their shot.' : 'Set up a tee camera: tap the ball on the tee and a spot down the fairway.'}</div>`;
+  trNext();
+}
+const tName = (r) => r.trace?.name || String(r.label || '').replace(/ · (tee )?shot$/, '') || 'Tee shot';
+// look for the ball in the next tee shot nobody has traced yet (newest first, the last 15 minutes)
+async function trNext() {
+  if (trWork.busy || !S || !TR().on || !window.Hls?.isSupported?.()) return;
+  const r = teeReps().find((x) => !x.trace && !x.traceFail && !trWork.tried.has(x.id) && clipOf(x) && Date.now() - x.at > 7000 && Date.now() - x.at < 15 * 60000);
+  if (!r) { if (teeReps().some((x) => !x.trace && !x.traceFail && Date.now() - x.at <= 7000)) setTimeout(trNext, 2000); return; }
+  trWork.busy = r.id; trWork.pct = 0; drawTracer();
+  const id = eventId();
+  try {
+    const shots = await analyse(clipOf(r), TR().holes[r.hole], priorFor(r.hole), (p) => { if (p - trWork.pct > 0.05) { trWork.pct = p; drawTracerList(); } });
+    if (eventId() !== id) return;
+    // the shot nearest before the mark (a golfer saves theirs just after hitting it)
+    const pick = shots.filter((x) => x.hit == null || x.hit <= r.at + 2000).pop() || shots[0];
+    if (!pick) { trWork.tried.add(r.id); await send({ op: 'trace', replay: r.id, fail: true }); }
+    else await send({ op: 'trace', replay: r.id, trace: { ...pick.trace, at: pick.hit || 0, t: pick.t, name: '' } });
+  } catch (e) { trWork.tried.add(r.id); }
+  finally { trWork.busy = null; if (S) drawTracer(); }
+}
+const drawTracerList = () => { if (S) drawTracer(); };
+$('trcSw').onclick = (e) => { const b = e.target.closest('[data-tsw]'); if (b) send({ op: 'tracer', [b.dataset.tsw]: !TR()[b.dataset.tsw] }).catch(() => {}); };
+$('trcGo').onclick = () => { const r = teeReps().find((x) => x.trace); if (r) send({ op: 'take', kind: 'replay', replay: r.id }).catch(() => {}); };
+$('trcList').onclick = (e) => {
+  const g = e.target.closest('[data-tgo]'), f = e.target.closest('[data-tfix]');
+  if (g) send({ op: 'take', kind: 'replay', replay: g.dataset.tgo }).catch(() => {});
+  if (f) drawIt((S.replays || []).find((x) => x.id === f.dataset.tfix));
+};
+$('trcDraw').onclick = () => drawIt(teeReps().find((x) => !x.trace) || teeReps()[0]);
+
+// a bigger dialog with a picture to tap on: resolves true (Save) or false
+function tdlg(title, body, go = 'Save') {
+  return new Promise((res) => { const d = $('tdlg'); $('tdTitle').textContent = title; $('tdBody').innerHTML = body; $('tdGo').textContent = go; d.returnValue = ''; d.onclose = () => { d.querySelectorAll('video').forEach(detach); res(d.returnValue === 'ok'); }; d.showModal(); });
+}
+// a tap on the picture → [x, y] from 0 to 1 across the camera's picture (the video is letterboxed to fit)
+function tapAt(e, video) {
+  const b = video.getBoundingClientRect(), vw = video.videoWidth || 16, vh = video.videoHeight || 9, k = Math.min(b.width / vw, b.height / vh);
+  const w = vw * k, h = vh * k, x = (e.clientX - b.left - (b.width - w) / 2) / w, y = (e.clientY - b.top - (b.height - h) / 2) / h;
+  return x >= 0 && x <= 1 && y >= 0 && y <= 1 ? [+x.toFixed(4), +y.toFixed(4)] : null;
+}
+function marks(cv, video, pts) {
+  const r = cv.getBoundingClientRect(), dpr = devicePixelRatio || 1; cv.width = r.width * dpr; cv.height = r.height * dpr;
+  const g = cv.getContext('2d'); g.scale(dpr, dpr);
+  const vw = video.videoWidth || 16, vh = video.videoHeight || 9, k = Math.min(r.width / vw, r.height / vh), w = vw * k, h = vh * k, ox = (r.width - w) / 2, oy = (r.height - h) / 2;
+  pts.forEach(([p, label], i) => { if (!p) return; const x = ox + p[0] * w, y = oy + p[1] * h;
+    g.strokeStyle = '#e8c547'; g.lineWidth = 2; g.beginPath(); g.arc(x, y, 9, 0, 7); g.stroke(); g.beginPath(); g.moveTo(x - 14, y); g.lineTo(x + 14, y); g.moveTo(x, y - 14); g.lineTo(x, y + 14); g.stroke();
+    g.font = '600 12px Inter, sans-serif'; g.fillStyle = '#e8c547'; g.fillText(label, x + 12, y - 10); });
+}
+
+// set up a tee camera: the ball on the tee, a spot down the fairway and its yards, where the camera stands
+$('trcSetup').onclick = async () => {
+  const holes = camList(S, { all: true }).filter((c) => c.n > 0 && c.hls);
+  if (!holes.length) return toast('No hole cameras in this tournament yet.');
+  const p = P(), first = (p?.src?.k === 'cam' && holes.find((c) => c.n === p.src.hole)) || holes.find((c) => teeCam(c.n)) || holes[0];
+  let pts = [null, null];
+  const body = () => { const n = +($('tdHole')?.value || first.n), c = TR().holes[n]; return { n, c }; };
+  const done = tdlg('Set up a tee camera', `<p class="hint">The camera stands behind the tee looking down the line. Tap the ball on the tee, then a spot further down the fairway you know the yards to (a yardage marker, a bunker, the green on a par 3).</p>
+    <div class="f3"><label>Hole<select id="tdHole">${holes.map((c) => `<option value="${c.n}"${c.n === first.n ? ' selected' : ''}>${esc(c.title)}${teeCam(c.n) ? ' · set up' : ''}</option>`).join('')}</select></label>
+    <label>Yards from the tee to that spot<input id="tdYds" type="number" min="20" max="600" inputmode="numeric"></label>
+    <label>Camera: yards behind the tee · feet up<span style="display:flex;gap:6px"><input id="tdBack" type="number" min="1" max="40" value="6"><input id="tdH" type="number" min="2" max="30" value="7"></span></label></div>
+    <div class="steps"><span id="st1" class="on">1 · Tap the ball on the tee</span><span id="st2">2 · Tap the spot down the fairway</span></div>
+    <div class="pic" id="tdPic"><video muted playsinline autoplay></video><canvas></canvas></div>
+    <div class="ctl"><button type="button" id="tdRedo">Start again</button><button type="button" id="tdOff">Turn this tee camera off</button><span class="tquiet" id="tdMsg"></span></div>`);
+  const v = $('tdPic').querySelector('video'), cv = $('tdPic').querySelector('canvas');
+  const load = () => {
+    const { n, c } = body(); pts = c ? [c.tee, c.spot] : [null, null];
+    $('tdYds').value = c?.yds || (S.course.holes[n - 1]?.par === 3 ? S.course.holes[n - 1].yds || '' : '');
+    $('tdBack').value = c?.back || 6; $('tdH').value = c ? Math.round(c.h * 3) : 7;
+    attach(v, camUrl(n), { live: true }); redraw();
+  };
+  const redraw = () => { marks(cv, v, [[pts[0], 'Tee'], [pts[1], 'Spot']]); $('st1').className = pts[0] ? 'done' : 'on'; $('st2').className = pts[1] ? 'done' : pts[0] ? 'on' : ''; };
+  v.addEventListener('loadedmetadata', redraw);
+  $('tdHole').onchange = load; $('tdRedo').onclick = () => { pts = [null, null]; redraw(); };
+  $('tdPic').onclick = (e) => { const p = tapAt(e, v); if (!p) return; if (!pts[0] || pts[1]) pts = [p, null]; else pts[1] = p; redraw(); };
+  $('tdOff').onclick = async () => { await send({ op: 'tracer', hole: body().n, cal: null }).catch(() => {}); $('tdlg').close('no'); };
+  load();
+  if (!(await done)) return;
+  const { n } = body();
+  if (!pts[0] || !pts[1]) return toast('Tap the ball on the tee, then the spot down the fairway.');
+  send({ op: 'tracer', hole: n, cal: { tee: pts[0], spot: pts[1], yds: +$('tdYds').value, back: +$('tdBack').value || 6, h: (+$('tdH').value || 7) / 3 } }).then(() => toast(`Hole ${n}’s tee camera is set up. Its tee shots get a tracer.`)).catch(() => {});
+};
+
+// draw the ball's line on a replay: pause on the hit, tap where it landed
+async function drawIt(r) {
+  if (!r) return;
+  const cal = TR().holes[r.hole]; if (!cal) return toast(`Set up hole ${r.hole}’s tee camera first.`);
+  const cam = camera(cal); if (!cam) return toast('Set up this tee camera again.');
+  let hit = null, land = null, name = r.trace?.name || '';
+  const done = tdlg(`Draw the tee shot · hole ${r.hole}`, `<p class="hint">Play the replay and press <b>Hit</b> the moment the club hits the ball. Then tap where the ball landed.</p>
+    <div class="steps"><span id="st1" class="on">1 · Press Hit at the hit</span><span id="st2">2 · Tap where it landed</span></div>
+    <div class="pic" id="tdPic"><video muted playsinline controls></video><canvas></canvas></div>
+    <div class="ctl"><button type="button" class="y" id="tdHit">Hit</button><button type="button" id="tdBack1">◀ 1 frame</button><button type="button" id="tdFwd1">1 frame ▶</button><button type="button" id="tdPlay">Play the line</button>
+      <label style="margin-left:auto">Who hit it <input id="tdName" maxlength="60" value="${esc(name)}" placeholder="${esc(tName(r))}" style="width:180px;margin:0"></label></div><p class="tquiet" id="tdMsg"></p>`, 'Save the line');
+  const v = $('tdPic').querySelector('video'), cv = $('tdPic').querySelector('canvas'), msg = $('tdMsg');
+  const src = clipOf(r);
+  if (src) attach(v, src, { live: false }); else { const { playReplay } = await import('/golf/replay.js'); playReplay(v, r, camUrl(r.hole)); }
+  let stop = null;
+  const line = () => { if (hit == null || !land) return null; const p = drawnShot(cam, land); if (!p) return null; return tracePts(cam, p); };
+  const redraw = () => {
+    $('st1').className = hit != null ? 'done' : 'on'; $('st2').className = land ? 'done' : hit != null ? 'on' : '';
+    const l = line(); msg.textContent = land && !l ? 'That spot isn’t on the fairway the camera sees. Tap lower down.' : l ? `Carry about ${l.yds} yds. Save, or tap again to move it.` : '';
+    if (!stop) marks(cv, v, [[land, 'Landed']]);
+  };
+  $('tdHit').onclick = () => { const c = videoClock(v); hit = { at: c, t: v.currentTime }; v.pause(); redraw(); };
+  $('tdBack1').onclick = () => { v.pause(); v.currentTime = Math.max(0, v.currentTime - 1 / 30); };
+  $('tdFwd1').onclick = () => { v.pause(); v.currentTime += 1 / 30; };
+  $('tdPic').onclick = (e) => { if (e.target.closest('video') && e.offsetY > e.target.clientHeight - 44) return; const p = tapAt(e, v); if (!p || hit == null) { if (hit == null) msg.textContent = 'Press Hit at the moment of the hit first.'; return; } land = p; redraw(); };
+  $('tdPlay').onclick = () => { const l = line(); if (!l) return; if (stop) stop(); const rr = { trace: { ...l, at: hit.at || 0, t: hit.t } }; v.currentTime = Math.max(0, hit.t - 1); v.play(); stop = traceFollow(cv, v, rr, { staff: false }); };
+  v.addEventListener('loadedmetadata', redraw);
+  const ok = await done; if (stop) stop();
+  if (!ok) return;
+  const l = line(); if (!l) return toast('Press Hit, then tap where the ball landed.');
+  send({ op: 'trace', replay: r.id, redo: true, quiet: true, trace: { pts: l.pts, yds: l.yds, seen: 0, how: 'drawn', at: hit.at || 0, t: hit.t, name: $('tdName')?.value?.trim() || name } })
+    .then(() => toast('Saved. Go puts it on the TVs.')).catch(() => {});
 }
 
 // ---- coming up: groups on a camera hole now, or one hole away ----
@@ -473,7 +666,7 @@ function draw() {
   const p = P();
   $('pvName').textContent = srcName(p?.pv) || 'Tap a camera'; $('pgmName').textContent = srcName(p?.src) || 'Nothing on air';
   $('cut').disabled = $('auto').disabled = !p?.pv;
-  drawSources(); drawFollow(); drawL3(); drawGfx(); drawReplays(); drawNext(); drawMix();
+  drawSources(); drawFollow(); drawL3(); drawGfx(); drawReplays(); drawTracer(); drawNext(); drawMix();
 }
 function onState(s) { S = s; draw(); }
 setInterval(() => { $('clock').textContent = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' }); }, 1000);
